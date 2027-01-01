@@ -9,6 +9,7 @@
 //    may Anh iOS 16.3.1 nen ban log nay kiem tra class/method co ton tai khong).
 // Khong phu thuoc CydiaSubstrate: hook bang ObjC runtime.
 #import <Foundation/Foundation.h>
+#import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <stdio.h>
@@ -30,6 +31,23 @@ static void mc_log(NSString *format, ...) {
         fprintf(f, "%s %s\n", buf, [msg UTF8String]);
         fclose(f);
     }
+}
+
+static BOOL mc_hidePaste = YES;
+static BOOL mc_hideCrumb = YES;
+
+static void mc_loadPrefs(void) {
+    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.mui.muiclean.plist"];
+    NSNumber *paste = prefs[@"hidePasteAlert"];
+    NSNumber *crumb = prefs[@"hideBreadcrumb"];
+    mc_hidePaste = paste ? [paste boolValue] : YES;
+    mc_hideCrumb = crumb ? [crumb boolValue] : YES;
+}
+
+static void mc_prefsChanged(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    (void)center; (void)observer; (void)name; (void)object; (void)userInfo;
+    mc_loadPrefs();
+    mc_log(@"prefs reload hidePaste=%d hideCrumb=%d", mc_hidePaste, mc_hideCrumb);
 }
 
 static BOOL mc_hookClassMethod(Class cls, SEL sel, IMP imp, IMP *orig) {
@@ -62,6 +80,10 @@ static IMP orig_activateAlertItem = NULL;
 static int mc_pasteCount = 0;
 
 static void mc_activateAlertItem(id self, SEL _cmd, id alertItem) {
+    if (!mc_hidePaste) {
+        if (orig_activateAlertItem) ((void (*)(id, SEL, id))orig_activateAlertItem)(self, _cmd, alertItem);
+        return;
+    }
     Class alertCls = objc_getClass("SBUserNotificationAlert");
     if (alertCls && [alertItem isKindOfClass:alertCls]) {
         id source = mc_getIvar(alertItem, "_alertSource");
@@ -89,6 +111,10 @@ static IMP orig_shouldAddBreadcrumb = NULL;
 static int mc_crumbCount = 0;
 
 static BOOL mc_shouldAddBreadcrumb(id self, SEL _cmd, id entity, id handle, id context) {
+    if (!mc_hideCrumb) {
+        if (orig_shouldAddBreadcrumb) return ((BOOL (*)(id, SEL, id, id, id))orig_shouldAddBreadcrumb)(self, _cmd, entity, handle, context);
+        return YES;
+    }
     (void)self; (void)_cmd; (void)entity; (void)handle; (void)context;
     mc_crumbCount++;
     if (mc_crumbCount <= 5) mc_log(@"breadcrumb blocked #%d", mc_crumbCount);
@@ -98,6 +124,10 @@ static BOOL mc_shouldAddBreadcrumb(id self, SEL _cmd, id entity, id handle, id c
 __attribute__((constructor))
 static void MuiCleanInit(void) {
     @autoreleasepool {
+        mc_loadPrefs();
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+            mc_prefsChanged, CFSTR("com.mui.muiclean/reload"), NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately);
         Class alertItemCls = objc_getClass("SBAlertItem");
         BOOL pasteHook = mc_hookClassMethod(alertItemCls,
             sel_registerName("activateAlertItem:"),
@@ -112,5 +142,6 @@ static void MuiCleanInit(void) {
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
+        mc_log(@"prefs hidePaste=%d hideCrumb=%d", mc_hidePaste, mc_hideCrumb);
     }
 }
