@@ -79,7 +79,17 @@ static id mc_getIvar(id obj, const char *name) {
 static IMP orig_activateAlertItem = NULL;
 static int mc_pasteCount = 0;
 
+static int mc_alertLogCount = 0;
 static void mc_activateAlertItem(id self, SEL _cmd, id alertItem) {
+    if (mc_alertLogCount < 30) {
+        mc_alertLogCount++;
+        id src = mc_getIvar(alertItem, "_alertSource");
+        id header = nil;
+        SEL headerSel = sel_registerName("alertHeader");
+        if ([alertItem respondsToSelector:headerSel]) header = ((id (*)(id, SEL))objc_msgSend)(alertItem, headerSel);
+        mc_log(@"alert #%d class=%@ source=%@ header=%@", mc_alertLogCount,
+               NSStringFromClass(object_getClass(alertItem)), src, header);
+    }
     if (!mc_hidePaste) {
         if (orig_activateAlertItem) ((void (*)(id, SEL, id))orig_activateAlertItem)(self, _cmd, alertItem);
         return;
@@ -138,7 +148,7 @@ static void MuiCleanInit(void) {
             sel_registerName("_shouldAddBreadcrumbToActivatingSceneEntity:sceneHandle:withTransitionContext:"),
             (IMP)mc_shouldAddBreadcrumb, &orig_shouldAddBreadcrumb);
 
-        mc_log(@"init 0.1.0-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.5-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
