@@ -75,6 +75,42 @@ static id mc_getIvar(id obj, const char *name) {
     return nil;
 }
 
+static BOOL mc_hookInstanceMethod(Class cls, SEL sel, IMP imp, IMP *orig) {
+    if (!cls) return NO;
+    Method method = class_getInstanceMethod(cls, sel);
+    if (!method) return NO;
+    IMP old = method_getImplementation(method);
+    if (class_addMethod(cls, sel, imp, method_getTypeEncoding(method))) {
+        if (orig) *orig = old;
+        return YES;
+    }
+    IMP prev = method_setImplementation(method, imp);
+    if (orig) *orig = prev;
+    return YES;
+}
+
+static id mc_safeValue(id obj, const char *selName) {
+    SEL sel = sel_registerName(selName);
+    if (obj && [obj respondsToSelector:sel]) return ((id (*)(id, SEL))objc_msgSend)(obj, sel);
+    return nil;
+}
+
+// --- 1b) Log banner dispatcher ---
+static IMP orig_postNotification = NULL;
+static int mc_bannerLogCount = 0;
+static void mc_postNotification(id self, SEL _cmd, id request) {
+    if (mc_bannerLogCount < 30) {
+        mc_bannerLogCount++;
+        id content = mc_safeValue(request, "content");
+        mc_log(@"banner #%d reqClass=%@ section=%@ title=%@ body=%@", mc_bannerLogCount,
+               NSStringFromClass(object_getClass(request)),
+               mc_safeValue(request, "sectionIdentifier"),
+               mc_safeValue(content, "title"),
+               mc_safeValue(content, "message"));
+    }
+    if (orig_postNotification) ((void (*)(id, SEL, id))orig_postNotification)(self, _cmd, request);
+}
+
 // --- 1) An thong bao dan ---
 static IMP orig_activateAlertItem = NULL;
 static int mc_pasteCount = 0;
@@ -148,7 +184,12 @@ static void MuiCleanInit(void) {
             sel_registerName("_shouldAddBreadcrumbToActivatingSceneEntity:sceneHandle:withTransitionContext:"),
             (IMP)mc_shouldAddBreadcrumb, &orig_shouldAddBreadcrumb);
 
-        mc_log(@"init 0.1.5-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        Class dispatcherCls = objc_getClass("NCNotificationDispatcher");
+        BOOL bannerHook = mc_hookInstanceMethod(dispatcherCls,
+            sel_registerName("postNotificationWithRequest:"),
+            (IMP)mc_postNotification, &orig_postNotification);
+        mc_log(@"banner dispatcher=%@ hook=%d", dispatcherCls ? NSStringFromClass(dispatcherCls) : @"nil", bannerHook);
+        mc_log(@"init 0.1.6-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
