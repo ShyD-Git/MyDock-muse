@@ -97,28 +97,45 @@ static id mc_safeValue(id obj, const char *selName) {
 }
 
 // --- 1b) An banner dan trong BSBanner view ---
-static BOOL mc_viewHasPasteText(UIView *v, int depth) {
-    if (depth > 8) return NO;
+static void mc_collectLabels(UIView *v, int depth, NSMutableArray *out) {
+    if (depth > 10) return;
     if ([v isKindOfClass:[UILabel class]]) {
         NSString *s = [(UILabel *)v text];
-        if (s && ([s rangeOfString:@"được dán"].location != NSNotFound
-            || [s rangeOfString:@"pasted from" options:NSCaseInsensitiveSearch].location != NSNotFound)) return YES;
+        if (!s) s = [[(UILabel *)v attributedText] string];
+        if (s.length) [out addObject:s];
     }
-    for (UIView *sub in [v subviews]) if (mc_viewHasPasteText(sub, depth + 1)) return YES;
-    return NO;
+    for (UIView *sub in [v subviews]) mc_collectLabels(sub, depth + 1, out);
+}
+static char mc_loggedKey;
+static void mc_checkBannerView(UIView *v) {
+    @try {
+        if (![v window]) return;
+        NSString *cls = NSStringFromClass([v class]);
+        if (![cls hasPrefix:@"BNBanner"]) return;
+        NSMutableArray *labels = [NSMutableArray array];
+        mc_collectLabels(v, 0, labels);
+        NSString *joined = [labels componentsJoinedByString:@" | "];
+        if (joined.length && !objc_getAssociatedObject(v, &mc_loggedKey)) {
+            objc_setAssociatedObject(v, &mc_loggedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            mc_log(@"banner labels class=%@ text=%@", cls, joined);
+        }
+        if (mc_hidePaste && ([joined rangeOfString:@"được dán"].location != NSNotFound
+            || [joined rangeOfString:@"pasted from" options:NSCaseInsensitiveSearch].location != NSNotFound)) {
+            [v setHidden:YES];
+            [v setAlpha:0];
+            mc_log(@"paste banner view hidden class=%@", cls);
+        }
+    } @catch (__unused NSException *e) {}
 }
 static IMP orig_didMoveToWindow = NULL;
 static void mc_didMoveToWindow(id self, SEL _cmd) {
     if (orig_didMoveToWindow) ((void (*)(id, SEL))orig_didMoveToWindow)(self, _cmd);
-    @try {
-        if (![self window] || !mc_hidePaste) return;
-        NSString *cls = NSStringFromClass([self class]);
-        if ([cls hasPrefix:@"BNBanner"] && mc_viewHasPasteText(self, 0)) {
-            [(UIView *)self setHidden:YES];
-            [(UIView *)self setAlpha:0];
-            mc_log(@"paste banner view hidden class=%@", cls);
-        }
-    } @catch (__unused NSException *e) {}
+    mc_checkBannerView(self);
+}
+static IMP orig_layoutSubviews = NULL;
+static void mc_layoutSubviews(id self, SEL _cmd) {
+    if (orig_layoutSubviews) ((void (*)(id, SEL))orig_layoutSubviews)(self, _cmd);
+    mc_checkBannerView(self);
 }
 
 // --- 1) An thong bao dan ---
@@ -197,8 +214,11 @@ static void MuiCleanInit(void) {
         BOOL viewHook = mc_hookInstanceMethod(objc_getClass("UIView"),
             sel_registerName("didMoveToWindow"),
             (IMP)mc_didMoveToWindow, &orig_didMoveToWindow);
-        mc_log(@"view hook=%d", viewHook);
-        mc_log(@"init 0.1.9-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        BOOL layoutHook = mc_hookInstanceMethod(objc_getClass("UIView"),
+            sel_registerName("layoutSubviews"),
+            (IMP)mc_layoutSubviews, &orig_layoutSubviews);
+        mc_log(@"view hook=%d layoutHook=%d", viewHook, layoutHook);
+        mc_log(@"init 0.1.10-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
