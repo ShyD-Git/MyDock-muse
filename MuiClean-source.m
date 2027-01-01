@@ -97,16 +97,19 @@ static id mc_safeValue(id obj, const char *selName) {
 
 // --- 1b) Log banner dispatcher ---
 static IMP orig_postNotification = NULL;
-static int mc_bannerLogCount = 0;
 static void mc_postNotification(id self, SEL _cmd, id request) {
-    if (mc_bannerLogCount < 30) {
-        mc_bannerLogCount++;
-        id content = mc_safeValue(request, "content");
-        mc_log(@"banner #%d reqClass=%@ section=%@ title=%@ body=%@", mc_bannerLogCount,
-               NSStringFromClass(object_getClass(request)),
-               mc_safeValue(request, "sectionIdentifier"),
-               mc_safeValue(content, "title"),
-               mc_safeValue(content, "message"));
+    id content = mc_safeValue(request, "content");
+    NSString *section = mc_safeValue(request, "sectionIdentifier");
+    NSString *title = mc_safeValue(content, "title");
+    NSString *body = mc_safeValue(content, "message");
+    NSString *hay = [NSString stringWithFormat:@"%@ %@ %@", section ?: @"", title ?: @"", body ?: @""];
+    BOOL isPaste = [hay rangeOfString:@"paste" options:NSCaseInsensitiveSearch].location != NSNotFound
+        || [hay rangeOfString:@"clipboard" options:NSCaseInsensitiveSearch].location != NSNotFound
+        || [hay rangeOfString:@"được dán"].location != NSNotFound
+        || [hay rangeOfString:@"pasted from" options:NSCaseInsensitiveSearch].location != NSNotFound;
+    if (isPaste) {
+        mc_log(@"paste banner section=%@ title=%@ hidePaste=%d", section, title, mc_hidePaste);
+        if (mc_hidePaste) return;
     }
     if (orig_postNotification) ((void (*)(id, SEL, id))orig_postNotification)(self, _cmd, request);
 }
@@ -189,7 +192,7 @@ static void MuiCleanInit(void) {
             sel_registerName("postNotificationWithRequest:"),
             (IMP)mc_postNotification, &orig_postNotification);
         mc_log(@"banner dispatcher=%@ hook=%d", dispatcherCls ? NSStringFromClass(dispatcherCls) : @"nil", bannerHook);
-        mc_log(@"init 0.1.6-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.7-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
