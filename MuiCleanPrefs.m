@@ -28,7 +28,7 @@ static void mc_prefsLog(const char *msg) {
 }
 
 __attribute__((constructor))
-static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.2"); }
+static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.3"); }
 
 @implementation MuiCleanPrefsController
 - (PSSpecifier *)switchSpecifierNamed:(NSString *)name key:(NSString *)key {
@@ -46,12 +46,19 @@ static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.2"); 
     return specifier;
 }
 - (NSArray *)specifiers {
-    mc_prefsLog("specifiers called");
-    PSSpecifier *group = [PSSpecifier emptyGroupSpecifier];
-    [group setProperty:@"MuiClean" forKey:@"label"];
-    return @[group,
-        [self switchSpecifierNamed:@"Ẩn thông báo dán" key:@"hidePasteAlert"],
-        [self switchSpecifierNamed:@"Ẩn nút quay lại app trước" key:@"hideBreadcrumb"]];
+    static NSArray *cached = nil;
+    if (!cached) {
+        PSSpecifier *group = [PSSpecifier emptyGroupSpecifier];
+        [group setProperty:@"MuiClean" forKey:@"label"];
+        cached = @[group,
+            [self switchSpecifierNamed:@"Ẩn thông báo dán" key:@"hidePasteAlert"],
+            [self switchSpecifierNamed:@"Ẩn nút quay lại app trước" key:@"hideBreadcrumb"]];
+    }
+    @try { [self setValue:cached forKey:@"_specifiers"]; } @catch (id e) { mc_prefsLog("set _specifiers failed"); }
+    char buf[64];
+    snprintf(buf, sizeof(buf), "specifiers called count=%lu", (unsigned long)cached.count);
+    mc_prefsLog(buf);
+    return cached;
 }
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
     [super setPreferenceValue:value specifier:specifier];
