@@ -13,7 +13,7 @@ xcrun --sdk iphoneos clang \
   -fobjc-arc -O2 -Wall \
   -dynamiclib \
   -install_name "@rpath/MuiClean.dylib" \
-  -framework Foundation -framework CoreFoundation \
+  -framework Foundation -framework CoreFoundation -framework UIKit \
   MuiClean-source.m -o MuiClean.dylib
 xcrun --sdk iphoneos clang \
   -arch arm64 -arch arm64e \
