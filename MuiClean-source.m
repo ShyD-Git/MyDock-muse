@@ -96,18 +96,27 @@ static id mc_safeValue(id obj, const char *selName) {
     return nil;
 }
 
-// --- 1b) Log class view chua Paste/Banner/Toast/HUD ---
+// --- 1b) An banner dan trong BSBanner view ---
+static BOOL mc_viewHasPasteText(UIView *v, int depth) {
+    if (depth > 8) return NO;
+    if ([v isKindOfClass:[UILabel class]]) {
+        NSString *s = [(UILabel *)v text];
+        if (s && ([s rangeOfString:@"được dán"].location != NSNotFound
+            || [s rangeOfString:@"pasted from" options:NSCaseInsensitiveSearch].location != NSNotFound)) return YES;
+    }
+    for (UIView *sub in [v subviews]) if (mc_viewHasPasteText(sub, depth + 1)) return YES;
+    return NO;
+}
 static IMP orig_didMoveToWindow = NULL;
 static void mc_didMoveToWindow(id self, SEL _cmd) {
     if (orig_didMoveToWindow) ((void (*)(id, SEL))orig_didMoveToWindow)(self, _cmd);
     @try {
-        if (![self window]) return;
+        if (![self window] || !mc_hidePaste) return;
         NSString *cls = NSStringFromClass([self class]);
-        if ([cls rangeOfString:@"Paste" options:NSCaseInsensitiveSearch].location != NSNotFound
-            || [cls rangeOfString:@"Banner" options:NSCaseInsensitiveSearch].location != NSNotFound
-            || [cls rangeOfString:@"Toast" options:NSCaseInsensitiveSearch].location != NSNotFound
-            || [cls rangeOfString:@"HUD" options:NSCaseInsensitiveSearch].location != NSNotFound) {
-            CGRect f = [self frame]; mc_log(@"view class=%@ w=%.0f h=%.0f y=%.0f", cls, f.size.width, f.size.height, f.origin.y);
+        if ([cls hasPrefix:@"BNBanner"] && mc_viewHasPasteText(self, 0)) {
+            [(UIView *)self setHidden:YES];
+            [(UIView *)self setAlpha:0];
+            mc_log(@"paste banner view hidden class=%@", cls);
         }
     } @catch (__unused NSException *e) {}
 }
@@ -189,7 +198,7 @@ static void MuiCleanInit(void) {
             sel_registerName("didMoveToWindow"),
             (IMP)mc_didMoveToWindow, &orig_didMoveToWindow);
         mc_log(@"view hook=%d", viewHook);
-        mc_log(@"init 0.1.8-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.9-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
