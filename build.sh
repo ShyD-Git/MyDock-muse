@@ -21,8 +21,8 @@ xcrun --sdk iphoneos clang \
   -miphoneos-version-min=16.0 \
   -fobjc-arc -O2 -Wall \
   -bundle \
-  -F "$SDK/System/Library/PrivateFrameworks" \
-  -framework Foundation -framework CoreFoundation -framework Preferences \
+  -Wl,-undefined,dynamic_lookup \
+  -framework Foundation -framework CoreFoundation \
   MuiCleanPrefs.m -o MuiCleanPrefs
 echo "=== Verify ==="
 ls -la MuiClean.dylib MuiCleanPrefs
