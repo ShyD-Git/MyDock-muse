@@ -10,6 +10,7 @@
 // Khong phu thuoc CydiaSubstrate: hook bang ObjC runtime.
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
+#import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <stdio.h>
@@ -95,23 +96,20 @@ static id mc_safeValue(id obj, const char *selName) {
     return nil;
 }
 
-// --- 1b) Log banner dispatcher ---
-static IMP orig_postNotification = NULL;
-static void mc_postNotification(id self, SEL _cmd, id request) {
-    id content = mc_safeValue(request, "content");
-    NSString *section = mc_safeValue(request, "sectionIdentifier");
-    NSString *title = mc_safeValue(content, "title");
-    NSString *body = mc_safeValue(content, "message");
-    NSString *hay = [NSString stringWithFormat:@"%@ %@ %@", section ?: @"", title ?: @"", body ?: @""];
-    BOOL isPaste = [hay rangeOfString:@"paste" options:NSCaseInsensitiveSearch].location != NSNotFound
-        || [hay rangeOfString:@"clipboard" options:NSCaseInsensitiveSearch].location != NSNotFound
-        || [hay rangeOfString:@"được dán"].location != NSNotFound
-        || [hay rangeOfString:@"pasted from" options:NSCaseInsensitiveSearch].location != NSNotFound;
-    if (isPaste) {
-        mc_log(@"paste banner section=%@ title=%@ hidePaste=%d", section, title, mc_hidePaste);
-        if (mc_hidePaste) return;
-    }
-    if (orig_postNotification) ((void (*)(id, SEL, id))orig_postNotification)(self, _cmd, request);
+// --- 1b) Log class view chua Paste/Banner/Toast/HUD ---
+static IMP orig_didMoveToWindow = NULL;
+static void mc_didMoveToWindow(id self, SEL _cmd) {
+    if (orig_didMoveToWindow) ((void (*)(id, SEL))orig_didMoveToWindow)(self, _cmd);
+    @try {
+        if (![self window]) return;
+        NSString *cls = NSStringFromClass([self class]);
+        if ([cls rangeOfString:@"Paste" options:NSCaseInsensitiveSearch].location != NSNotFound
+            || [cls rangeOfString:@"Banner" options:NSCaseInsensitiveSearch].location != NSNotFound
+            || [cls rangeOfString:@"Toast" options:NSCaseInsensitiveSearch].location != NSNotFound
+            || [cls rangeOfString:@"HUD" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+            mc_log(@"view class=%@ frame=%@", cls, NSStringFromCGRect([self frame]));
+        }
+    } @catch (__unused NSException *e) {}
 }
 
 // --- 1) An thong bao dan ---
@@ -187,12 +185,11 @@ static void MuiCleanInit(void) {
             sel_registerName("_shouldAddBreadcrumbToActivatingSceneEntity:sceneHandle:withTransitionContext:"),
             (IMP)mc_shouldAddBreadcrumb, &orig_shouldAddBreadcrumb);
 
-        Class dispatcherCls = objc_getClass("NCNotificationDispatcher");
-        BOOL bannerHook = mc_hookInstanceMethod(dispatcherCls,
-            sel_registerName("postNotificationWithRequest:"),
-            (IMP)mc_postNotification, &orig_postNotification);
-        mc_log(@"banner dispatcher=%@ hook=%d", dispatcherCls ? NSStringFromClass(dispatcherCls) : @"nil", bannerHook);
-        mc_log(@"init 0.1.7-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        BOOL viewHook = mc_hookInstanceMethod(objc_getClass("UIView"),
+            sel_registerName("didMoveToWindow"),
+            (IMP)mc_didMoveToWindow, &orig_didMoveToWindow);
+        mc_log(@"view hook=%d", viewHook);
+        mc_log(@"init 0.1.8-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
