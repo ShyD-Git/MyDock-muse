@@ -3,6 +3,7 @@
 // loadSpecifiersFromPlistName khong nap duoc plist trong bundle).
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
+#include <stdio.h>
 
 typedef NSInteger PSCellType;
 enum { PSGroupCell = 0, PSSwitchCell = 6 };
@@ -21,6 +22,14 @@ enum { PSGroupCell = 0, PSSwitchCell = 6 };
 @interface MuiCleanPrefsController : PSListController
 @end
 
+static void mc_prefsLog(const char *msg) {
+    FILE *f = fopen("/var/mobile/Documents/MuiCleanPrefs.log", "a");
+    if (f) { fprintf(f, "%s\n", msg); fclose(f); }
+}
+
+__attribute__((constructor))
+static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.2"); }
+
 @implementation MuiCleanPrefsController
 - (PSSpecifier *)switchSpecifierNamed:(NSString *)name key:(NSString *)key {
     PSSpecifier *specifier = [PSSpecifier preferenceSpecifierNamed:name
@@ -37,6 +46,7 @@ enum { PSGroupCell = 0, PSSwitchCell = 6 };
     return specifier;
 }
 - (NSArray *)specifiers {
+    mc_prefsLog("specifiers called");
     PSSpecifier *group = [PSSpecifier emptyGroupSpecifier];
     [group setProperty:@"MuiClean" forKey:@"label"];
     return @[group,
