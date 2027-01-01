@@ -12,11 +12,31 @@ enum { PSGroupCell = 0, PSSwitchCell = 6 };
 + (instancetype)preferenceSpecifierNamed:(NSString *)name target:(id)target set:(SEL)set get:(SEL)get detail:(Class)detail cell:(PSCellType)cell edit:(Class)edit;
 + (instancetype)emptyGroupSpecifier;
 - (void)setProperty:(id)property forKey:(NSString *)key;
+- (id)propertyForKey:(NSString *)key;
 @end
 
 @interface PSListController : NSObject
-- (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier;
-- (id)readPreferenceValue:(PSSpecifier *)specifier;
+- (id)readPreferenceValue:(PSSpecifier *)specifier {
+    NSString *key = [specifier propertyForKey:@"key"];
+    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.mui.muiclean.plist"];
+    id value = prefs[key];
+    char buf[160];
+    snprintf(buf, sizeof(buf), "get %s=%s", key.UTF8String, value ? ([value boolValue] ? "1" : "0") : "default1");
+    mc_prefsLog(buf);
+    return value ?: @YES;
+}
+- (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
+    NSString *key = [specifier propertyForKey:@"key"];
+    NSString *path = @"/var/mobile/Library/Preferences/com.mui.muiclean.plist";
+    NSMutableDictionary *prefs = [NSMutableDictionary dictionaryWithContentsOfFile:path] ?: [NSMutableDictionary dictionary];
+    prefs[key] = value;
+    BOOL ok = [prefs writeToFile:path atomically:YES];
+    char buf[160];
+    snprintf(buf, sizeof(buf), "set %s=%d write=%d", key.UTF8String, [value boolValue], ok);
+    mc_prefsLog(buf);
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+        CFSTR("com.mui.muiclean/reload"), NULL, NULL, YES);
+}
 @end
 
 @interface MuiCleanPrefsController : PSListController
@@ -28,7 +48,7 @@ static void mc_prefsLog(const char *msg) {
 }
 
 __attribute__((constructor))
-static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.3"); }
+static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.4"); }
 
 @implementation MuiCleanPrefsController
 - (PSSpecifier *)switchSpecifierNamed:(NSString *)name key:(NSString *)key {
