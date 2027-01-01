@@ -107,7 +107,7 @@ static void mc_didMoveToWindow(id self, SEL _cmd) {
             || [cls rangeOfString:@"Banner" options:NSCaseInsensitiveSearch].location != NSNotFound
             || [cls rangeOfString:@"Toast" options:NSCaseInsensitiveSearch].location != NSNotFound
             || [cls rangeOfString:@"HUD" options:NSCaseInsensitiveSearch].location != NSNotFound) {
-            mc_log(@"view class=%@ frame=%@", cls, NSStringFromCGRect([self frame]));
+            CGRect f = [self frame]; mc_log(@"view class=%@ w=%.0f h=%.0f y=%.0f", cls, f.size.width, f.size.height, f.origin.y);
         }
     } @catch (__unused NSException *e) {}
 }
