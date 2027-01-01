@@ -1,0 +1,116 @@
+// MuiClean 0.1.0-log - RootHide, chi nap vao SpringBoard.
+// 1) An thong bao xac nhan dan iOS 16 (co che NoPasteAlerts16 cua 0xkuj, MIT):
+//    SBAlertItem +activateAlertItem:, alert SBUserNotificationAlert co
+//    _alertSource == "pasted" thi khong kich hoat, gui response + don dep.
+// 2) An nut quay lai app truoc (breadcrumb tren status bar):
+//    SBDeviceApplicationSceneStatusBarBreadcrumbProvider
+//    +_shouldAddBreadcrumbToActivatingSceneEntity:sceneHandle:withTransitionContext:
+//    tra NO (co che HideBreadcrumbs cua burc334, MIT; ban goc test iOS 18,
+//    may Anh iOS 16.3.1 nen ban log nay kiem tra class/method co ton tai khong).
+// Khong phu thuoc CydiaSubstrate: hook bang ObjC runtime.
+#import <Foundation/Foundation.h>
+#import <objc/runtime.h>
+#import <objc/message.h>
+#include <stdio.h>
+#include <time.h>
+
+static void mc_log(NSString *format, ...) {
+    va_list args;
+    va_start(args, format);
+    NSString *msg = [[NSString alloc] initWithFormat:format arguments:args];
+    va_end(args);
+    NSLog(@"[MuiClean] %@", msg);
+    FILE *f = fopen("/var/mobile/Documents/MuiClean.log", "a");
+    if (f) {
+        time_t now = time(NULL);
+        struct tm tmv;
+        localtime_r(&now, &tmv);
+        char buf[32];
+        strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tmv);
+        fprintf(f, "%s %s\n", buf, [msg UTF8String]);
+        fclose(f);
+    }
+}
+
+static BOOL mc_hookClassMethod(Class cls, SEL sel, IMP imp, IMP *orig) {
+    if (!cls) return NO;
+    Method method = class_getClassMethod(cls, sel);
+    if (!method) return NO;
+    IMP old = method_getImplementation(method);
+    Class meta = object_getClass((id)cls);
+    if (class_addMethod(meta, sel, imp, method_getTypeEncoding(method))) {
+        if (orig) *orig = old;
+        return YES;
+    }
+    IMP prev = method_setImplementation(method, imp);
+    if (orig) *orig = prev;
+    return YES;
+}
+
+static id mc_getIvar(id obj, const char *name) {
+    Class cls = object_getClass(obj);
+    while (cls) {
+        Ivar ivar = class_getInstanceVariable(cls, name);
+        if (ivar) return object_getIvar(obj, ivar);
+        cls = class_getSuperclass(cls);
+    }
+    return nil;
+}
+
+// --- 1) An thong bao dan ---
+static IMP orig_activateAlertItem = NULL;
+static int mc_pasteCount = 0;
+
+static void mc_activateAlertItem(id self, SEL _cmd, id alertItem) {
+    Class alertCls = objc_getClass("SBUserNotificationAlert");
+    if (alertCls && [alertItem isKindOfClass:alertCls]) {
+        id source = mc_getIvar(alertItem, "_alertSource");
+        if ([source isKindOfClass:[NSString class]] && [source isEqualToString:@"pasted"]) {
+            mc_pasteCount++;
+            if (mc_pasteCount <= 5) mc_log(@"paste alert blocked #%d", mc_pasteCount);
+            SEL setActivated = sel_registerName("_setActivated:");
+            if ([alertItem respondsToSelector:setActivated]) {
+                ((void (*)(id, SEL, BOOL))objc_msgSend)(alertItem, setActivated, NO);
+            }
+            SEL sendResponse = sel_registerName("_sendResponseAndCleanUp:");
+            if ([alertItem respondsToSelector:sendResponse]) {
+                ((void (*)(id, SEL, BOOL))objc_msgSend)(alertItem, sendResponse, YES);
+            }
+            return;
+        }
+    }
+    if (orig_activateAlertItem) {
+        ((void (*)(id, SEL, id))orig_activateAlertItem)(self, _cmd, alertItem);
+    }
+}
+
+// --- 2) An breadcrumb quay lai app ---
+static IMP orig_shouldAddBreadcrumb = NULL;
+static int mc_crumbCount = 0;
+
+static BOOL mc_shouldAddBreadcrumb(id self, SEL _cmd, id entity, id handle, id context) {
+    (void)self; (void)_cmd; (void)entity; (void)handle; (void)context;
+    mc_crumbCount++;
+    if (mc_crumbCount <= 5) mc_log(@"breadcrumb blocked #%d", mc_crumbCount);
+    return NO;
+}
+
+__attribute__((constructor))
+static void MuiCleanInit(void) {
+    @autoreleasepool {
+        Class alertItemCls = objc_getClass("SBAlertItem");
+        BOOL pasteHook = mc_hookClassMethod(alertItemCls,
+            sel_registerName("activateAlertItem:"),
+            (IMP)mc_activateAlertItem, &orig_activateAlertItem);
+
+        Class crumbCls = objc_getClass("SBDeviceApplicationSceneStatusBarBreadcrumbProvider");
+        BOOL crumbHook = mc_hookClassMethod(crumbCls,
+            sel_registerName("_shouldAddBreadcrumbToActivatingSceneEntity:sceneHandle:withTransitionContext:"),
+            (IMP)mc_shouldAddBreadcrumb, &orig_shouldAddBreadcrumb);
+
+        mc_log(@"init 0.1.0-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+               [[NSProcessInfo processInfo] processName],
+               alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
+               crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
+    }
+}
