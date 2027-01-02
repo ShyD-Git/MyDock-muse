@@ -415,6 +415,8 @@ static void md_postReload(void) {
         [specs addObject:[self baseSpecifierNamed:b[1]
             key:[@"enabled_" stringByAppendingString:b[0]] cell:PSSwitchCell def:@YES]];
     }
+    [specs addObject:[self baseSpecifierNamed:@"Dán thường (trùng màu icon)"
+        key:@"pasteNormalMode" cell:PSSwitchCell def:@NO]];
     PSSpecifier *g4 = [PSSpecifier emptyGroupSpecifier];
     [specs addObject:g4];
     PSSpecifier *reset = [PSSpecifier preferenceSpecifierNamed:@"Đặt lại mặc định" target:self

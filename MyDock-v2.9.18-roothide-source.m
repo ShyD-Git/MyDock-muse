@@ -115,6 +115,7 @@ static const NSInteger kDockTag = 9999;
 static CGFloat md_rowOffset = -35.0;
 static CGFloat md_spacerWidth = 16.0;
 static CGFloat md_iconScale = 0.8;
+static BOOL md_pasteNormalMode = NO;
 static NSDictionary *md_prefs = nil;
 static NSInteger md_prefsGen = 0;
 static char md_stackGenKey;
@@ -125,6 +126,7 @@ static void md_loadPrefs(void) {
         md_rowOffset = d[@"rowOffset"] ? [d[@"rowOffset"] doubleValue] : -35.0;
         md_spacerWidth = d[@"spacerWidth"] ? [d[@"spacerWidth"] doubleValue] : 16.0;
         md_iconScale = d[@"iconScale"] ? [d[@"iconScale"] doubleValue] : 0.8;
+        md_pasteNormalMode = d[@"pasteNormalMode"] ? [d[@"pasteNormalMode"] boolValue] : NO;
     } @catch (NSException *e) {}
 }
 static void md_reloadCb(CFNotificationCenterRef c, void *o, CFStringRef n, const void *obj, CFDictionaryRef u) {
@@ -276,6 +278,21 @@ static void didTapSelectAll(id self, SEL _cmd) {
 static void didTapCopy(id self, SEL _cmd) {
     triggerHapticFeedback(self, _cmd);
     sendEditAction(@selector(copy:));
+}
+
+// 2.9.30: Dan thuong — nut icon trung mau cac nut khac, tu doc bang tam
+// va chen chu vao o dang focus (iOS co the hoi Cho phep dan / hien banner,
+// MuiClean an duoc). Tat cong tac thi dung UIPasteControl nhu cu.
+static void didTapPasteNormal(id self, SEL _cmd) {
+    triggerHapticFeedback(self, _cmd);
+    NSString *text = [[UIPasteboard generalPasteboard] string];
+    if (!text.length) return;
+    UIResponder *fr = md_firstResponder();
+    if (fr && [fr conformsToProtocol:@protocol(UITextInput)]) {
+        [(id<UITextInput>)fr insertText:text];
+    } else {
+        sendEditAction(@selector(paste:));
+    }
 }
 
 static void didTapUndo(id self, SEL _cmd) {
@@ -787,9 +804,16 @@ static void hooked_layoutSubviews(id self, SEL _cmd) {
         defIdx++;
         if (defIdx == 4) { // paste o vi tri mac dinh 4, truoc translate
             if (md_buttonEnabled(@"paste")) {
-                md_pasteControl = md_makePasteControl(self);
-                md_updatePasteTarget(self, _cmd);
-                [all addObject:@{@"key": @"paste", @"view": md_pasteControl,
+                UIView *pasteView = nil;
+                if (md_pasteNormalMode) {
+                    md_pasteControl = nil;
+                    pasteView = dockButton(@"doc.on.clipboard", nil, @selector(didTapPasteNormal), self);
+                } else {
+                    md_pasteControl = md_makePasteControl(self);
+                    md_updatePasteTarget(self, _cmd);
+                    pasteView = md_pasteControl;
+                }
+                [all addObject:@{@"key": @"paste", @"view": pasteView,
                                  @"order": @(md_buttonOrder(@"paste", 4)), @"def": @4}];
             } else {
                 md_pasteControl = nil;
@@ -842,6 +866,8 @@ static void MyDock_init(void) {
                     (IMP)didTapSelectAll, "v@:");
     class_addMethod(dockClass, @selector(didTapCopy),
                     (IMP)didTapCopy, "v@:");
+    class_addMethod(dockClass, @selector(didTapPasteNormal),
+                    (IMP)didTapPasteNormal, "v@:");
     class_addMethod(dockClass, @selector(md_updatePasteTarget),
                     (IMP)md_updatePasteTarget, "v@:");
     class_addMethod(dockClass, @selector(md_diagPasteTap),
