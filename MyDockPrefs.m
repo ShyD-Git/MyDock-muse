@@ -1,5 +1,5 @@
 
-// MyDock preference pane 2.9.28: icon UIView+UIImageView can giua.
+// MyDock preference pane 2.9.29: icon gan truc tiep header, khong row trung gian.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <CoreFoundation/CoreFoundation.h>
@@ -54,7 +54,6 @@ static void md_postReload(void) {
 @interface MyDockPrefsController : PSListController
 @property (nonatomic, retain) UITextField *md_field;
 @property (nonatomic, retain) UIView *md_header;
-@property (nonatomic, retain) UIView *md_iconRow;
 @property (nonatomic, retain) UILabel *md_title;
 @property (nonatomic, retain) UILabel *md_hint;
 @property (nonatomic, retain) UIButton *md_showBtn;
@@ -85,18 +84,14 @@ static void md_postReload(void) {
     md_postReload();
 }
 - (void)layoutIconsAnimated:(BOOL)animated {
-    if (!self.md_iconRow) return;
-    // Never trust md_iconRow.bounds: it can be stale (~420) from the
-    // initial build width, shifting icons right. Derive from the
-    // current header/window width and reset the row frame here.
+    if (!self.md_header) return;
     CGFloat w = MAX([self md_headerWidth] - 32, 0);
-    self.md_iconRow.frame = CGRectMake(16, 38, w, 56);
     CGFloat slot = w / 7.0;
     void (^apply)(void) = ^{
         for (NSInteger i = 0; i < (NSInteger)self.md_iconOrder.count; i++) {
             UIView *btn = self.md_iconViews[self.md_iconOrder[i]];
             if (!btn || [self.md_dragKey isEqualToString:self.md_iconOrder[i]]) continue;
-            btn.frame = CGRectMake(slot * i, 6, slot, 44);
+            btn.frame = CGRectMake(16 + slot * i, 44, slot, 44);
             for (UIView *sub in btn.subviews) {
                 sub.center = CGPointMake(slot / 2, 22);
             }
@@ -159,7 +154,6 @@ static void md_postReload(void) {
     if (width <= 0) width = [self md_headerWidth];
     CGFloat inner = MAX(width - 32, 0);
     self.md_title.frame = CGRectMake(16, 10, inner, 22);
-    self.md_iconRow.frame = CGRectMake(16, 38, inner, 56);
     CGFloat btnW = 110;
     self.md_field.frame = CGRectMake(16, 106, MAX(inner - btnW - 8, 0), 40);
     self.md_showBtn.frame = CGRectMake(16 + inner - btnW, 106, btnW, 40);
@@ -218,21 +212,13 @@ static void md_postReload(void) {
         [header addSubview:title];
         self.md_title = title;
 
-        UIView *row = [[UIView alloc] initWithFrame:CGRectMake(16, 38, width - 32, 56)];
-        row.backgroundColor = [UIColor secondarySystemBackgroundColor];
-        row.layer.cornerRadius = 12;
-        row.autoresizingMask = UIViewAutoresizingNone;
-        row.clipsToBounds = YES;
-        [header addSubview:row];
-        self.md_iconRow = row;
-
         NSDictionary *prefs = md_readPrefs();
         self.md_iconOrder = [NSMutableArray array];
         self.md_iconViews = [NSMutableDictionary dictionary];
         for (NSArray *b in [self sortedButtons:prefs]) {
             NSString *key = b[0];
             [self.md_iconOrder addObject:key];
-            UIView *btn = [[UIView alloc] initWithFrame:CGRectMake(0, 6, 44, 44)];
+            UIView *btn = [[UIView alloc] initWithFrame:CGRectMake(16, 44, 44, 44)];
             btn.layer.cornerRadius = 10;
             btn.userInteractionEnabled = YES;
             UIImage *img = [UIImage systemImageNamed:b[3]
@@ -273,7 +259,7 @@ static void md_postReload(void) {
                 initWithTarget:self action:@selector(iconDragged:)];
             lp.minimumPressDuration = 0.25;
             [btn addGestureRecognizer:lp];
-            [row addSubview:btn];
+            [header addSubview:btn];
             self.md_iconViews[key] = btn;
         }
 
@@ -353,19 +339,19 @@ static void md_postReload(void) {
 - (void)iconDragged:(UILongPressGestureRecognizer *)gr {
     UIView *btn = gr.view;
     NSString *key = objc_getAssociatedObject(btn, "md_key");
-    if (!key || !self.md_iconRow) return;
+    if (!key || !self.md_header) return;
     CGFloat w = MAX([self md_headerWidth] - 32, 0);
     CGFloat slot = w / 7.0;
     if (gr.state == UIGestureRecognizerStateBegan) {
         self.md_dragKey = key;
         self.md_selectedKey = nil;
-        [self.md_iconRow bringSubviewToFront:btn];
+        [self.md_header bringSubviewToFront:btn];
         btn.transform = CGAffineTransformMakeScale(1.25, 1.25);
         [self refreshIconStates];
     } else if (gr.state == UIGestureRecognizerStateChanged) {
-        CGPoint p = [gr locationInView:self.md_iconRow];
-        CGFloat x = MAX(slot / 2, MIN(w - slot / 2, p.x));
-        btn.center = CGPointMake(x, 28);
+        CGPoint p = [gr locationInView:self.md_header];
+        CGFloat x = MAX(slot / 2, MIN(w - slot / 2, p.x - 16));
+        btn.center = CGPointMake(16 + x, 66);
         NSInteger target = (NSInteger)floor(x / slot);
         target = MAX(0, MIN(6, target));
         NSInteger cur = [self.md_iconOrder indexOfObject:key];
