@@ -86,8 +86,11 @@ static void md_postReload(void) {
 }
 - (void)layoutIconsAnimated:(BOOL)animated {
     if (!self.md_iconRow) return;
-    CGFloat w = self.md_iconRow.bounds.size.width;
-    if (w <= 0) w = [self md_headerWidth] - 32;
+    // Never trust md_iconRow.bounds: it can be stale (~420) from the
+    // initial build width, shifting icons right. Derive from the
+    // current header/window width and reset the row frame here.
+    CGFloat w = MAX([self md_headerWidth] - 32, 0);
+    self.md_iconRow.frame = CGRectMake(16, 38, w, 56);
     CGFloat slot = w / 7.0;
     void (^apply)(void) = ^{
         for (NSInteger i = 0; i < (NSInteger)self.md_iconOrder.count; i++) {
@@ -210,7 +213,7 @@ static void md_postReload(void) {
         title.text = @"Thứ tự nút — giữ và kéo icon, hoặc chạm 2 icon để hoán đổi";
         title.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
         title.numberOfLines = 2;
-        title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        title.autoresizingMask = UIViewAutoresizingNone;
         [header addSubview:title];
         self.md_title = title;
 
@@ -253,14 +256,14 @@ static void md_postReload(void) {
         UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(16, 106, width - 32 - 118, 40)];
         field.placeholder = @"Chạm vào đây để hiện bàn phím xem trước";
         field.borderStyle = UITextBorderStyleRoundedRect;
-        field.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        field.autoresizingMask = UIViewAutoresizingNone;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
         [header addSubview:field];
         self.md_field = field;
 
         UIButton *showBtn = [UIButton buttonWithType:UIButtonTypeSystem];
         showBtn.frame = CGRectMake(width - 16 - 110, 106, 110, 40);
-        showBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        showBtn.autoresizingMask = UIViewAutoresizingNone;
         [showBtn setTitle:@"Hiện bàn phím" forState:UIControlStateNormal];
         showBtn.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
         showBtn.backgroundColor = [UIColor systemBlueColor];
@@ -275,7 +278,7 @@ static void md_postReload(void) {
         hint.font = [UIFont systemFontOfSize:12];
         hint.textColor = [UIColor secondaryLabelColor];
         hint.numberOfLines = 2;
-        hint.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        hint.autoresizingMask = UIViewAutoresizingNone;
         [header addSubview:hint];
         self.md_hint = hint;
 
@@ -327,7 +330,7 @@ static void md_postReload(void) {
     UIButton *btn = (UIButton *)gr.view;
     NSString *key = objc_getAssociatedObject(btn, "md_key");
     if (!key || !self.md_iconRow) return;
-    CGFloat w = self.md_iconRow.bounds.size.width;
+    CGFloat w = MAX([self md_headerWidth] - 32, 0);
     CGFloat slot = w / 7.0;
     if (gr.state == UIGestureRecognizerStateBegan) {
         self.md_dragKey = key;
