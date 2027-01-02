@@ -21,8 +21,6 @@ enum { PSGroupCell = 0, PSSwitchCell = 6 };
 @end
 
 
-__attribute__((constructor)) }
-
 @implementation MuiCleanPrefsController
 - (PSSpecifier *)switchSpecifierNamed:(NSString *)name key:(NSString *)key {
     PSSpecifier *specifier = [PSSpecifier preferenceSpecifierNamed:name
@@ -43,17 +41,13 @@ __attribute__((constructor)) }
     [group setProperty:@"MuiClean" forKey:@"label"];
     NSArray *specs = @[group,
         [self switchSpecifierNamed:@"Ẩn thông báo dán" key:@"hidePasteAlert"],
-        [self switchSpecifierNamed:@"Ẩn nút quay lại app trước" key:@"hideBreadcrumb"]]; }
-    char buf[64];
-    snprintf(buf, sizeof(buf), "specifiers called count=%lu", (unsigned long)specs.count);
+        [self switchSpecifierNamed:@"Ẩn nút quay lại app trước" key:@"hideBreadcrumb"]];
     return specs;
 }
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
     NSString *key = [specifier propertyForKey:@"key"];
     NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.mui.muiclean.plist"];
     id value = prefs[key];
-    char buf[160];
-    snprintf(buf, sizeof(buf), "get %s=%s", key.UTF8String, value ? ([value boolValue] ? "1" : "0") : "default1");
     return value ?: @YES;
 }
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
@@ -61,7 +55,7 @@ __attribute__((constructor)) }
     NSString *path = @"/var/mobile/Library/Preferences/com.mui.muiclean.plist";
     NSMutableDictionary *prefs = [NSMutableDictionary dictionaryWithContentsOfFile:path] ?: [NSMutableDictionary dictionary];
     prefs[key] = value;
-    BOOL ok = [prefs writeToFile:path atomically:YES];
+    [prefs writeToFile:path atomically:YES];
     CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)value, CFSTR("com.mui.muiclean"));
     CFPreferencesAppSynchronize(CFSTR("com.mui.muiclean"));
     if ([key isEqualToString:@"hidePasteAlert"]) {
@@ -71,8 +65,6 @@ __attribute__((constructor)) }
             notify_cancel(token);
         }
     }
-    char buf[160];
-    snprintf(buf, sizeof(buf), "set %s=%d write=%d", key.UTF8String, [value boolValue], ok);
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
         CFSTR("com.mui.muiclean/reload"), NULL, NULL, YES);
     if ([key isEqualToString:@"hidePasteAlert"]) {
