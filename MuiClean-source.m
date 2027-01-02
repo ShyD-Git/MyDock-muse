@@ -251,7 +251,7 @@ static void MuiCleanInit(void) {
             sel_registerName("setText:"),
             (IMP)mc_labelSetText, &orig_labelSetText);
         mc_log(@"view hook=%d layoutHook=%d labelHook=%d", viewHook, layoutHook, labelHook);
-        mc_log(@"init 0.1.12-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.13-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
