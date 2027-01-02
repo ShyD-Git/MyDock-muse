@@ -329,7 +329,7 @@ static void MuiCleanInit(void) {
             sel_registerName("announcePaste:"),
             (IMP)mc_announcePaste, &orig_announcePaste);
         mc_log(@"view hook=%d layoutHook=%d labelHook=%d attrHook=%d druidHook=%d druidRemoteHook=%d", viewHook, layoutHook, labelHook, attrHook, druidHook, druidRemoteHook);
-        mc_log(@"init 0.1.19-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.20-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
