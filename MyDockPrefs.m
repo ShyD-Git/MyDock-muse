@@ -1,5 +1,5 @@
 
-// MyDock preference pane 2.9.21: nut hien ban phim + keo icon dao vi tri.
+// MyDock preference pane 2.9.22: nut hien ban phim + keo icon dao vi tri.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <CoreFoundation/CoreFoundation.h>
@@ -59,6 +59,9 @@ static void md_postReload(void) {
 @property (nonatomic, retain) NSMutableDictionary *md_iconViews; // key -> UIButton
 @property (nonatomic, retain) NSString *md_selectedKey;
 @property (nonatomic, retain) NSString *md_dragKey;
+@property (nonatomic) CGFloat md_baseInsetTop;
+@property (nonatomic) CGFloat md_baseIndicatorTop;
+@property (nonatomic) BOOL md_insetStored;
 @end
 
 @implementation MyDockPrefsController
@@ -105,18 +108,56 @@ static void md_postReload(void) {
             : [UIColor secondarySystemBackgroundColor];
     }
 }
-- (void)buildHeaderIfNeeded {
+
+- (UITableView *)md_findTableIn:(UIView *)v {
+    if ([v isKindOfClass:[UITableView class]]) return (UITableView *)v;
+    for (UIView *sub in v.subviews) {
+        UITableView *found = [self md_findTableIn:sub];
+        if (found) return found;
+    }
+    return nil;
+}
+- (UITableView *)md_table {
+    UITableView *table = nil;
     @try {
-        UITableView *table = nil;
         if ([self respondsToSelector:@selector(tableView)]) table = [self tableView];
         if (!table) table = [self valueForKey:@"tableView"];
-        if (!table) return;
-        if (self.md_header && table.tableHeaderView == self.md_header) {
+    } @catch (NSException *e) {}
+    if (!table && self.isViewLoaded) table = [self md_findTableIn:self.view];
+    return table;
+}
+- (void)md_pinHeader {
+    if (!self.md_header || !self.isViewLoaded) return;
+    if (self.md_header.superview != self.view) [self.view addSubview:self.md_header];
+    CGFloat top = self.view.safeAreaInsets.top;
+    CGFloat width = self.view.bounds.size.width;
+    self.md_header.frame = CGRectMake(0, top, width, 190);
+    self.md_header.backgroundColor = [UIColor systemGroupedBackgroundColor];
+    [self.view bringSubviewToFront:self.md_header];
+    UITableView *table = [self md_table];
+    if (table) {
+        if (!self.md_insetStored) {
+            self.md_baseInsetTop = table.contentInset.top;
+            self.md_baseIndicatorTop = table.scrollIndicatorInsets.top;
+            self.md_insetStored = YES;
+        }
+        UIEdgeInsets ci = table.contentInset;
+        ci.top = self.md_baseInsetTop + 190;
+        table.contentInset = ci;
+        UIEdgeInsets si = table.scrollIndicatorInsets;
+        si.top = self.md_baseIndicatorTop + 190;
+        table.scrollIndicatorInsets = si;
+    }
+}
+- (void)buildHeaderIfNeeded {
+    @try {
+        if (self.md_header) {
+            [self md_pinHeader];
             [self layoutIconsAnimated:NO];
             [self refreshIconStates];
             return;
         }
-        CGFloat width = table.bounds.size.width > 0 ? table.bounds.size.width : self.view.bounds.size.width;
+        CGFloat width = self.view.bounds.size.width;
         UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 190)];
         header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
@@ -186,8 +227,9 @@ static void md_postReload(void) {
         hint.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         [header addSubview:hint];
 
+        header.tag = 29122;
         self.md_header = header;
-        table.tableHeaderView = header;
+        [self md_pinHeader];
         [self layoutIconsAnimated:NO];
         [self refreshIconStates];
     } @catch (NSException *e) {}
@@ -197,8 +239,13 @@ static void md_postReload(void) {
     [super viewWillAppear:animated];
     [self buildHeaderIfNeeded];
 }
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [self buildHeaderIfNeeded];
+}
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    if (self.md_header) [self md_pinHeader];
     [self layoutIconsAnimated:NO];
 }
 - (void)showKeyboard {
@@ -331,6 +378,7 @@ static void md_postReload(void) {
 - (void)resetPrefs {
     [[NSFileManager defaultManager] removeItemAtPath:md_prefsPath error:nil];
     md_postReload();
+    [self.md_header removeFromSuperview];
     self.md_header = nil;
     self.md_selectedKey = nil;
     @try { [self setValue:nil forKey:@"_specifiers"]; } @catch (NSException *e) {}
