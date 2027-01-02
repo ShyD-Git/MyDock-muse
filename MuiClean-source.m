@@ -64,6 +64,12 @@ static void mc_prefsChanged(CFNotificationCenterRef center, void *observer, CFSt
     mc_log(@"prefs reload hidePaste=%d hideCrumb=%d", mc_hidePaste, mc_hideCrumb);
 }
 
+static void mc_hideChanged(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    (void)center; (void)observer; (void)object; (void)userInfo;
+    mc_hidePaste = CFEqual(name, CFSTR("com.mui.muiclean/hide"));
+    mc_log(@"hide notification hidePaste=%d", mc_hidePaste);
+}
+
 static BOOL mc_hookClassMethod(Class cls, SEL sel, IMP imp, IMP *orig) {
     if (!cls) return NO;
     Method method = class_getClassMethod(cls, sel);
@@ -215,7 +221,7 @@ static void mc_announcePaste(id self, SEL _cmd, id arg) {
         notify_get_state(token, &state);
         notify_cancel(token);
     }
-    BOOL hide = (state == 2) ? NO : (state == 1) ? YES : mc_hidePaste;
+    BOOL hide = mc_hidePaste;
     mc_log(@"announcePaste class=%@ state=%llu hide=%d", NSStringFromClass([self class]), state, hide);
     if (hide) return;
     if (orig_announcePaste) ((void (*)(id, SEL, id))orig_announcePaste)(self, _cmd, arg);
@@ -284,6 +290,12 @@ static void MuiCleanInit(void) {
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
             mc_prefsChanged, CFSTR("com.mui.muiclean/reload"), NULL,
             CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+            mc_hideChanged, CFSTR("com.mui.muiclean/hide"), NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately);
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
+            mc_hideChanged, CFSTR("com.mui.muiclean/show"), NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately);
         Class alertItemCls = objc_getClass("SBAlertItem");
         BOOL pasteHook = mc_hookClassMethod(alertItemCls,
             sel_registerName("activateAlertItem:"),
@@ -313,7 +325,7 @@ static void MuiCleanInit(void) {
             sel_registerName("announcePaste:"),
             (IMP)mc_announcePaste, &orig_announcePaste);
         mc_log(@"view hook=%d layoutHook=%d labelHook=%d attrHook=%d druidHook=%d druidRemoteHook=%d", viewHook, layoutHook, labelHook, attrHook, druidHook, druidRemoteHook);
-        mc_log(@"init 0.1.17-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.18-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);

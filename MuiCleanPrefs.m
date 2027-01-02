@@ -84,5 +84,9 @@ static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.4"); 
     mc_prefsLog(buf);
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
         CFSTR("com.mui.muiclean/reload"), NULL, NULL, YES);
+    if ([key isEqualToString:@"hidePasteAlert"]) {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+            [value boolValue] ? CFSTR("com.mui.muiclean/hide") : CFSTR("com.mui.muiclean/show"), NULL, NULL, YES);
+    }
 }
 @end
