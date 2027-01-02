@@ -15,6 +15,7 @@
 #import <objc/message.h>
 #include <stdio.h>
 #include <time.h>
+#include <notify.h>
 
 static void mc_log(NSString *format, ...) {
     va_list args;
@@ -48,6 +49,13 @@ static void mc_loadPrefs(void) {
     }
     mc_hidePaste = paste ? [paste boolValue] : YES;
     mc_hideCrumb = crumb ? [crumb boolValue] : YES;
+    if (![[[NSProcessInfo processInfo] processName] isEqualToString:@"druid"]) {
+        int token = 0;
+        if (notify_register_check("com.mui.muiclean.hidePaste", &token) == NOTIFY_STATUS_OK) {
+            notify_set_state(token, mc_hidePaste ? 1 : 2);
+            notify_cancel(token);
+        }
+    }
 }
 
 static void mc_prefsChanged(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -201,9 +209,15 @@ static void mc_labelSetAttr(id self, SEL _cmd, id attr) {
 
 static IMP orig_announcePaste = NULL;
 static void mc_announcePaste(id self, SEL _cmd, id arg) {
-    mc_loadPrefs();
-    mc_log(@"announcePaste class=%@ hidePaste=%d", NSStringFromClass([self class]), mc_hidePaste);
-    if (mc_hidePaste) return;
+    uint64_t state = 0;
+    int token = 0;
+    if (notify_register_check("com.mui.muiclean.hidePaste", &token) == NOTIFY_STATUS_OK) {
+        notify_get_state(token, &state);
+        notify_cancel(token);
+    }
+    BOOL hide = (state == 2) ? NO : (state == 1) ? YES : mc_hidePaste;
+    mc_log(@"announcePaste class=%@ state=%llu hide=%d", NSStringFromClass([self class]), state, hide);
+    if (hide) return;
     if (orig_announcePaste) ((void (*)(id, SEL, id))orig_announcePaste)(self, _cmd, arg);
 }
 
@@ -299,7 +313,7 @@ static void MuiCleanInit(void) {
             sel_registerName("announcePaste:"),
             (IMP)mc_announcePaste, &orig_announcePaste);
         mc_log(@"view hook=%d layoutHook=%d labelHook=%d attrHook=%d druidHook=%d druidRemoteHook=%d", viewHook, layoutHook, labelHook, attrHook, druidHook, druidRemoteHook);
-        mc_log(@"init 0.1.16-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.17-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);

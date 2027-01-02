@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 #include <stdio.h>
+#include <notify.h>
 
 typedef NSInteger PSCellType;
 enum { PSGroupCell = 0, PSSwitchCell = 6 };
@@ -71,6 +72,13 @@ static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.4"); 
     BOOL ok = [prefs writeToFile:path atomically:YES];
     CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)value, CFSTR("com.mui.muiclean"));
     CFPreferencesAppSynchronize(CFSTR("com.mui.muiclean"));
+    if ([key isEqualToString:@"hidePasteAlert"]) {
+        int token = 0;
+        if (notify_register_check("com.mui.muiclean.hidePaste", &token) == NOTIFY_STATUS_OK) {
+            notify_set_state(token, [value boolValue] ? 1 : 2);
+            notify_cancel(token);
+        }
+    }
     char buf[160];
     snprintf(buf, sizeof(buf), "set %s=%d write=%d", key.UTF8String, [value boolValue], ok);
     mc_prefsLog(buf);
