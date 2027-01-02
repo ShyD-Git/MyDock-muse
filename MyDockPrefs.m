@@ -1,5 +1,5 @@
 
-// MyDock preference pane 2.9.27 DIAG: so do layout tren man hinh.
+// MyDock preference pane 2.9.28: icon UIView+UIImageView can giua.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <CoreFoundation/CoreFoundation.h>
@@ -59,7 +59,7 @@ static void md_postReload(void) {
 @property (nonatomic, retain) UILabel *md_hint;
 @property (nonatomic, retain) UIButton *md_showBtn;
 @property (nonatomic, retain) NSMutableArray *md_iconOrder; // keys in order
-@property (nonatomic, retain) NSMutableDictionary *md_iconViews; // key -> UIButton
+@property (nonatomic, retain) NSMutableDictionary *md_iconViews; // key -> UIView container
 @property (nonatomic, retain) NSString *md_selectedKey;
 @property (nonatomic, retain) NSString *md_dragKey;
 @property (nonatomic) CGFloat md_baseInsetTop;
@@ -94,11 +94,12 @@ static void md_postReload(void) {
     CGFloat slot = w / 7.0;
     void (^apply)(void) = ^{
         for (NSInteger i = 0; i < (NSInteger)self.md_iconOrder.count; i++) {
-            UIButton *btn = self.md_iconViews[self.md_iconOrder[i]];
+            UIView *btn = self.md_iconViews[self.md_iconOrder[i]];
             if (!btn || [self.md_dragKey isEqualToString:self.md_iconOrder[i]]) continue;
             btn.frame = CGRectMake(slot * i, 6, slot, 44);
-            btn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentCenter;
-            btn.contentVerticalAlignment = UIControlContentVerticalAlignmentCenter;
+            for (UIView *sub in btn.subviews) {
+                sub.center = CGPointMake(slot / 2, 22);
+            }
         }
     };
     if (animated) [UIView animateWithDuration:0.18 animations:apply];
@@ -107,7 +108,7 @@ static void md_postReload(void) {
 - (void)refreshIconStates {
     NSDictionary *prefs = md_readPrefs();
     for (NSString *key in self.md_iconViews) {
-        UIButton *btn = self.md_iconViews[key];
+        UIView *btn = self.md_iconViews[key];
         id en = prefs[[@"enabled_" stringByAppendingString:key]];
         BOOL enabled = en ? [en boolValue] : YES;
         btn.alpha = enabled ? 1.0 : 0.3;
@@ -165,27 +166,6 @@ static void md_postReload(void) {
     self.md_hint.frame = CGRectMake(16, 152, inner, 30);
     [self layoutIconsAnimated:NO];
 }
-- (void)md_updateDiag {
-    // 2.9.27 DIAG: show measured layout values in the hint label.
-    if (!self.md_hint) return;
-    UIWindow *win = [self md_window];
-    UIButton *first = self.md_iconOrder.count
-        ? self.md_iconViews[self.md_iconOrder.firstObject] : nil;
-    UIButton *last = self.md_iconOrder.count
-        ? self.md_iconViews[self.md_iconOrder.lastObject] : nil;
-    self.md_hint.numberOfLines = 0;
-    self.md_hint.font = [UIFont systemFontOfSize:10];
-    self.md_hint.text = [NSString stringWithFormat:
-        @"DIAG winW=%.1f viewW=%.1f hdr x=%.1f w=%.1f row x=%.1f w=%.1f "
-         "btn1 x=%.1f w=%.1f btn7 x=%.1f w=%.1f safe L=%.1f R=%.1f",
-        win ? win.bounds.size.width : 0,
-        self.view.bounds.size.width,
-        self.md_header.frame.origin.x, self.md_header.frame.size.width,
-        self.md_iconRow.frame.origin.x, self.md_iconRow.frame.size.width,
-        first.frame.origin.x, first.frame.size.width,
-        last.frame.origin.x, last.frame.size.width,
-        self.view.safeAreaInsets.left, self.view.safeAreaInsets.right];
-}
 - (void)md_pinHeader {
     if (!self.md_header || !self.isViewLoaded) return;
     if (self.md_header.superview != self.view) [self.view addSubview:self.md_header];
@@ -202,7 +182,6 @@ static void md_postReload(void) {
     }
     self.md_header.frame = CGRectMake(origin.x, origin.y, width, 190);
     [self md_layoutHeaderContent];
-    [self md_updateDiag];
     self.md_header.backgroundColor = [UIColor systemGroupedBackgroundColor];
     [self.view bringSubviewToFront:self.md_header];
     UITableView *table = [self md_table];
@@ -253,20 +232,43 @@ static void md_postReload(void) {
         for (NSArray *b in [self sortedButtons:prefs]) {
             NSString *key = b[0];
             [self.md_iconOrder addObject:key];
-            UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
-            btn.frame = CGRectMake(0, 6, 44, 44);
-            btn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentCenter;
-            btn.contentVerticalAlignment = UIControlContentVerticalAlignmentCenter;
-            btn.imageView.contentMode = UIViewContentModeCenter;
+            UIView *btn = [[UIView alloc] initWithFrame:CGRectMake(0, 6, 44, 44)];
             btn.layer.cornerRadius = 10;
+            btn.userInteractionEnabled = YES;
             UIImage *img = [UIImage systemImageNamed:b[3]
                 withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular]];
-            if (img) [btn setImage:img forState:UIControlStateNormal];
-            else [btn setTitle:[b[1] substringToIndex:1] forState:UIControlStateNormal];
+            if (img) {
+                UIImageView *iv = [[UIImageView alloc] initWithImage:img];
+                iv.frame = CGRectMake(0, 0, 28, 28);
+                iv.center = CGPointMake(22, 22);
+                iv.contentMode = UIViewContentModeScaleAspectFit;
+                iv.tintColor = [UIColor labelColor];
+                iv.userInteractionEnabled = NO;
+                iv.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
+                    UIViewAutoresizingFlexibleRightMargin |
+                    UIViewAutoresizingFlexibleTopMargin |
+                    UIViewAutoresizingFlexibleBottomMargin;
+                [btn addSubview:iv];
+            } else {
+                UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 28, 28)];
+                lab.center = CGPointMake(22, 22);
+                lab.text = [b[1] substringToIndex:1];
+                lab.textAlignment = NSTextAlignmentCenter;
+                lab.userInteractionEnabled = NO;
+                lab.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
+                    UIViewAutoresizingFlexibleRightMargin |
+                    UIViewAutoresizingFlexibleTopMargin |
+                    UIViewAutoresizingFlexibleBottomMargin;
+                [btn addSubview:lab];
+            }
             btn.tintColor = [UIColor labelColor];
+            btn.isAccessibilityElement = YES;
             btn.accessibilityLabel = b[1];
+            btn.accessibilityTraits = UIAccessibilityTraitButton;
             objc_setAssociatedObject(btn, "md_key", key, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            [btn addTarget:self action:@selector(iconTapped:) forControlEvents:UIControlEventTouchUpInside];
+            UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
+                initWithTarget:self action:@selector(iconTapped:)];
+            [btn addGestureRecognizer:tap];
             UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
                 initWithTarget:self action:@selector(iconDragged:)];
             lp.minimumPressDuration = 0.25;
@@ -329,8 +331,8 @@ static void md_postReload(void) {
     [self buildHeaderIfNeeded];
     [self.md_field becomeFirstResponder];
 }
-- (void)iconTapped:(UIButton *)btn {
-    NSString *key = objc_getAssociatedObject(btn, "md_key");
+- (void)iconTapped:(UITapGestureRecognizer *)gr {
+    NSString *key = objc_getAssociatedObject(gr.view, "md_key");
     if (!key) return;
     if (!self.md_selectedKey) {
         self.md_selectedKey = key;
@@ -349,7 +351,7 @@ static void md_postReload(void) {
     [self refreshIconStates];
 }
 - (void)iconDragged:(UILongPressGestureRecognizer *)gr {
-    UIButton *btn = (UIButton *)gr.view;
+    UIView *btn = gr.view;
     NSString *key = objc_getAssociatedObject(btn, "md_key");
     if (!key || !self.md_iconRow) return;
     CGFloat w = MAX([self md_headerWidth] - 32, 0);
