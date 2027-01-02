@@ -1,4 +1,4 @@
-// MyDock preference pane 2.9.19: nhan ro rang, dao vi tri len/xuong,
+// MyDock preference pane 2.9.20: nhan ro rang, dao vi tri len/xuong,
 // khung cham de hien ban phim xem truoc.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -45,63 +45,6 @@ static void md_postReload(void) {
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
         CFSTR("com.mui.mydock/reload"), NULL, NULL, YES);
 }
-
-// --- O dao vi tri: "1. Undo" + nut ▲ ▼ ---
-@interface MyDockOrderCell : UITableViewCell
-@property (nonatomic, strong) UILabel *titleLabel;
-@property (nonatomic, strong) UIButton *upButton;
-@property (nonatomic, strong) UIButton *downButton;
-@property (nonatomic, weak) id controller;
-@property (nonatomic, copy) NSString *buttonKey;
-@end
-
-@implementation MyDockOrderCell
-- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier specifier:(PSSpecifier *)specifier {
-    self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
-    if (self) {
-        _titleLabel = [[UILabel alloc] init];
-        _titleLabel.font = [UIFont systemFontOfSize:17];
-        _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        [self.contentView addSubview:_titleLabel];
-        _upButton = [UIButton buttonWithType:UIButtonTypeSystem];
-        [_upButton setTitle:@"▲" forState:UIControlStateNormal];
-        _upButton.titleLabel.font = [UIFont systemFontOfSize:20];
-        [_upButton addTarget:self action:@selector(tapUp) forControlEvents:UIControlEventTouchUpInside];
-        _downButton = [UIButton buttonWithType:UIButtonTypeSystem];
-        [_downButton setTitle:@"▼" forState:UIControlStateNormal];
-        _downButton.titleLabel.font = [UIFont systemFontOfSize:20];
-        [_downButton addTarget:self action:@selector(tapDown) forControlEvents:UIControlEventTouchUpInside];
-        UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[_upButton, _downButton]];
-        stack.axis = UILayoutConstraintAxisHorizontal;
-        stack.spacing = 24;
-        stack.translatesAutoresizingMaskIntoConstraints = NO;
-        [self.contentView addSubview:stack];
-        [NSLayoutConstraint activateConstraints:@[
-            [_titleLabel.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
-            [_titleLabel.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-            [stack.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
-            [stack.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-            [_upButton.widthAnchor constraintEqualToConstant:44],
-            [_downButton.widthAnchor constraintEqualToConstant:44],
-        ]];
-        self.selectionStyle = UITableViewCellSelectionStyleNone;
-        [self refreshCellContentsWithSpecifier:specifier];
-    }
-    return self;
-}
-- (void)refreshCellContentsWithSpecifier:(PSSpecifier *)specifier {
-    self.controller = specifier.target;
-    self.buttonKey = [specifier propertyForKey:@"buttonKey"];
-    self.titleLabel.text = specifier.name;
-    NSInteger pos = [[specifier propertyForKey:@"position"] integerValue];
-    self.upButton.enabled = pos > 1;
-    self.downButton.enabled = pos < 7;
-    self.upButton.alpha = pos > 1 ? 1.0 : 0.25;
-    self.downButton.alpha = pos < 7 ? 1.0 : 0.25;
-}
-- (void)tapUp { [self.controller performSelector:@selector(moveButtonUp:) withObject:self.buttonKey]; }
-- (void)tapDown { [self.controller performSelector:@selector(moveButtonDown:) withObject:self.buttonKey]; }
-@end
 
 @interface MyDockPrefsController : PSListController
 @end
@@ -172,13 +115,23 @@ static void md_postReload(void) {
     [specs addObject:g2];
     NSInteger pos = 1;
     for (NSArray *b in sorted) {
-        NSString *title = [NSString stringWithFormat:@"%ld. %@", (long)pos, b[1]];
-        PSSpecifier *s = [PSSpecifier preferenceSpecifierNamed:title target:self
-            set:nil get:nil detail:nil cell:PSStaticTextCell edit:nil];
-        [s setProperty:@"MyDockOrderCell" forKey:@"cellClass"];
-        [s setProperty:b[0] forKey:@"buttonKey"];
-        [s setProperty:@(pos) forKey:@"position"];
-        [specs addObject:s];
+        [specs addObject:[self labelRow:[NSString stringWithFormat:@"%ld. %@", (long)pos, b[1]]]];
+        if (pos > 1) {
+            NSString *sel = [NSString stringWithFormat:@"moveUp_%@", b[0]];
+            PSSpecifier *up = [PSSpecifier preferenceSpecifierNamed:@"▲ Lên" target:self
+                set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
+            up.buttonAction = NSSelectorFromString(sel);
+            [up setProperty:sel forKey:@"action"];
+            [specs addObject:up];
+        }
+        if (pos < (NSInteger)sorted.count) {
+            NSString *sel = [NSString stringWithFormat:@"moveDown_%@", b[0]];
+            PSSpecifier *down = [PSSpecifier preferenceSpecifierNamed:@"▼ Xuống" target:self
+                set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
+            down.buttonAction = NSSelectorFromString(sel);
+            [down setProperty:sel forKey:@"action"];
+            [specs addObject:down];
+        }
         pos++;
     }
 
@@ -224,8 +177,20 @@ static void md_postReload(void) {
     @try { [self setValue:nil forKey:@"_specifiers"]; } @catch (NSException *e) {}
     if ([self respondsToSelector:@selector(reloadSpecifiers)]) [self reloadSpecifiers];
 }
-- (void)moveButtonUp:(NSString *)key { [self moveButton:key delta:-1]; }
-- (void)moveButtonDown:(NSString *)key { [self moveButton:key delta:1]; }
+- (void)moveUp_undo { [self moveButton:@"undo" delta:-1]; }
+- (void)moveUp_copy { [self moveButton:@"copy" delta:-1]; }
+- (void)moveUp_selectall { [self moveButton:@"selectall" delta:-1]; }
+- (void)moveUp_paste { [self moveButton:@"paste" delta:-1]; }
+- (void)moveUp_translate { [self moveButton:@"translate" delta:-1]; }
+- (void)moveUp_quote { [self moveButton:@"quote" delta:-1]; }
+- (void)moveUp_dismiss { [self moveButton:@"dismiss" delta:-1]; }
+- (void)moveDown_undo { [self moveButton:@"undo" delta:1]; }
+- (void)moveDown_copy { [self moveButton:@"copy" delta:1]; }
+- (void)moveDown_selectall { [self moveButton:@"selectall" delta:1]; }
+- (void)moveDown_paste { [self moveButton:@"paste" delta:1]; }
+- (void)moveDown_translate { [self moveButton:@"translate" delta:1]; }
+- (void)moveDown_quote { [self moveButton:@"quote" delta:1]; }
+- (void)moveDown_dismiss { [self moveButton:@"dismiss" delta:1]; }
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
     NSString *key = [specifier propertyForKey:@"key"];
     NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:md_prefsPath];
