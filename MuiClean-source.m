@@ -111,7 +111,12 @@ static void mc_checkBannerView(UIView *v) {
     @try {
         if (![v window]) return;
         NSString *cls = NSStringFromClass([v class]);
-        if (![cls hasPrefix:@"BNBanner"]) return;
+        BOOL interesting = [cls rangeOfString:@"Banner" options:NSCaseInsensitiveSearch].location != NSNotFound
+            || [cls rangeOfString:@"Platter" options:NSCaseInsensitiveSearch].location != NSNotFound
+            || [cls rangeOfString:@"ShortLook" options:NSCaseInsensitiveSearch].location != NSNotFound
+            || [cls rangeOfString:@"HUD" options:NSCaseInsensitiveSearch].location != NSNotFound
+            || [cls rangeOfString:@"Toast" options:NSCaseInsensitiveSearch].location != NSNotFound;
+        if (!interesting) return;
         NSMutableArray *labels = [NSMutableArray array];
         mc_collectLabels(v, 0, labels);
         NSString *joined = [labels componentsJoinedByString:@" | "];
@@ -218,7 +223,7 @@ static void MuiCleanInit(void) {
             sel_registerName("layoutSubviews"),
             (IMP)mc_layoutSubviews, &orig_layoutSubviews);
         mc_log(@"view hook=%d layoutHook=%d", viewHook, layoutHook);
-        mc_log(@"init 0.1.10-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.11-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
