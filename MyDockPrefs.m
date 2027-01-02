@@ -93,7 +93,9 @@ static void md_postReload(void) {
         for (NSInteger i = 0; i < (NSInteger)self.md_iconOrder.count; i++) {
             UIButton *btn = self.md_iconViews[self.md_iconOrder[i]];
             if (!btn || [self.md_dragKey isEqualToString:self.md_iconOrder[i]]) continue;
-            btn.center = CGPointMake(slot * i + slot / 2, 28);
+            btn.frame = CGRectMake(slot * i, 6, slot, 44);
+            btn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentCenter;
+            btn.contentVerticalAlignment = UIControlContentVerticalAlignmentCenter;
         }
     };
     if (animated) [UIView animateWithDuration:0.18 animations:apply];
@@ -197,7 +199,8 @@ static void md_postReload(void) {
         UIView *row = [[UIView alloc] initWithFrame:CGRectMake(16, 38, width - 32, 56)];
         row.backgroundColor = [UIColor secondarySystemBackgroundColor];
         row.layer.cornerRadius = 12;
-        row.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        row.autoresizingMask = UIViewAutoresizingNone;
+        row.clipsToBounds = YES;
         [header addSubview:row];
         self.md_iconRow = row;
 
@@ -209,6 +212,9 @@ static void md_postReload(void) {
             [self.md_iconOrder addObject:key];
             UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
             btn.frame = CGRectMake(0, 6, 44, 44);
+            btn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentCenter;
+            btn.contentVerticalAlignment = UIControlContentVerticalAlignmentCenter;
+            btn.imageView.contentMode = UIViewContentModeCenter;
             btn.layer.cornerRadius = 10;
             UIImage *img = [UIImage systemImageNamed:b[3]
                 withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular]];
