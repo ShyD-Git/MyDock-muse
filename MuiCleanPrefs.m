@@ -37,11 +37,15 @@ enum { PSGroupCell = 0, PSSwitchCell = 6 };
     return specifier;
 }
 - (NSArray *)specifiers {
+    NSArray *cached = nil;
+    @try { cached = [self valueForKey:@"_specifiers"]; } @catch (NSException *e) {}
+    if (cached.count) return cached;
     PSSpecifier *group = [PSSpecifier emptyGroupSpecifier];
     [group setProperty:@"MuiClean" forKey:@"label"];
     NSArray *specs = @[group,
         [self switchSpecifierNamed:@"Ẩn thông báo dán" key:@"hidePasteAlert"],
         [self switchSpecifierNamed:@"Ẩn nút quay lại app trước" key:@"hideBreadcrumb"]];
+    @try { [self setValue:specs forKey:@"_specifiers"]; } @catch (NSException *e) {}
     return specs;
 }
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
