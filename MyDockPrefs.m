@@ -132,12 +132,21 @@ static void md_postReload(void) {
     return table;
 }
 
-- (CGFloat)md_headerWidth {
-    CGFloat w = self.view.bounds.size.width;
+- (UIWindow *)md_window {
     UIWindow *win = self.view.window;
-    if (win && win.bounds.size.width > 0) w = MIN(w, win.bounds.size.width);
-    CGFloat sa = self.view.safeAreaInsets.left + self.view.safeAreaInsets.right;
-    if (sa > 0 && w - sa > 0) w = w - sa;
+    if (!win) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        win = [UIApplication sharedApplication].keyWindow;
+#pragma clang diagnostic pop
+    }
+    return win;
+}
+- (CGFloat)md_headerWidth {
+    UIWindow *win = [self md_window];
+    CGFloat w = win ? win.bounds.size.width : 0;
+    if (w <= 0) w = [UIScreen mainScreen].bounds.size.width;
+    if (w <= 0) w = self.view.bounds.size.width;
     return MAX(w, 0);
 }
 - (void)md_layoutHeaderContent {
@@ -156,9 +165,18 @@ static void md_postReload(void) {
 - (void)md_pinHeader {
     if (!self.md_header || !self.isViewLoaded) return;
     if (self.md_header.superview != self.view) [self.view addSubview:self.md_header];
-    CGFloat top = self.view.safeAreaInsets.top;
     CGFloat width = [self md_headerWidth];
-    self.md_header.frame = CGRectMake(self.view.safeAreaInsets.left, top, width, 190);
+    UIWindow *win = [self md_window];
+    CGPoint origin = CGPointMake(0, self.view.safeAreaInsets.top);
+    if (win) {
+        // Header must span the full window width even if the controller
+        // view itself is offset/narrower: convert window (0, safeTop)
+        // into controller-view coordinates for the frame origin.
+        CGFloat safeTop = [self.view convertPoint:CGPointZero toView:win].y
+            + self.view.safeAreaInsets.top;
+        origin = [self.view convertPoint:CGPointMake(0, safeTop) fromView:win];
+    }
+    self.md_header.frame = CGRectMake(origin.x, origin.y, width, 190);
     [self md_layoutHeaderContent];
     self.md_header.backgroundColor = [UIColor systemGroupedBackgroundColor];
     [self.view bringSubviewToFront:self.md_header];
