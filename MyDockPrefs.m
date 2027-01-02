@@ -1,5 +1,5 @@
 
-// MyDock preference pane 2.9.23: nut hien ban phim + keo icon dao vi tri.
+// MyDock preference pane 2.9.27 DIAG: so do layout tren man hinh.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <CoreFoundation/CoreFoundation.h>
@@ -165,6 +165,27 @@ static void md_postReload(void) {
     self.md_hint.frame = CGRectMake(16, 152, inner, 30);
     [self layoutIconsAnimated:NO];
 }
+- (void)md_updateDiag {
+    // 2.9.27 DIAG: show measured layout values in the hint label.
+    if (!self.md_hint) return;
+    UIWindow *win = [self md_window];
+    UIButton *first = self.md_iconOrder.count
+        ? self.md_iconViews[self.md_iconOrder.firstObject] : nil;
+    UIButton *last = self.md_iconOrder.count
+        ? self.md_iconViews[self.md_iconOrder.lastObject] : nil;
+    self.md_hint.numberOfLines = 0;
+    self.md_hint.font = [UIFont systemFontOfSize:10];
+    self.md_hint.text = [NSString stringWithFormat:
+        @"DIAG winW=%.1f viewW=%.1f hdr x=%.1f w=%.1f row x=%.1f w=%.1f "
+         "btn1 x=%.1f w=%.1f btn7 x=%.1f w=%.1f safe L=%.1f R=%.1f",
+        win ? win.bounds.size.width : 0,
+        self.view.bounds.size.width,
+        self.md_header.frame.origin.x, self.md_header.frame.size.width,
+        self.md_iconRow.frame.origin.x, self.md_iconRow.frame.size.width,
+        first.frame.origin.x, first.frame.size.width,
+        last.frame.origin.x, last.frame.size.width,
+        self.view.safeAreaInsets.left, self.view.safeAreaInsets.right];
+}
 - (void)md_pinHeader {
     if (!self.md_header || !self.isViewLoaded) return;
     if (self.md_header.superview != self.view) [self.view addSubview:self.md_header];
@@ -181,6 +202,7 @@ static void md_postReload(void) {
     }
     self.md_header.frame = CGRectMake(origin.x, origin.y, width, 190);
     [self md_layoutHeaderContent];
+    [self md_updateDiag];
     self.md_header.backgroundColor = [UIColor systemGroupedBackgroundColor];
     [self.view bringSubviewToFront:self.md_header];
     UITableView *table = [self md_table];
