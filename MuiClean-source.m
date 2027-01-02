@@ -194,6 +194,13 @@ static void mc_labelSetAttr(id self, SEL _cmd, id attr) {
     } @catch (__unused NSException *e) {}
 }
 
+static IMP orig_announcePaste = NULL;
+static void mc_announcePaste(id self, SEL _cmd, id arg) {
+    mc_log(@"announcePaste class=%@ hidePaste=%d", NSStringFromClass([self class]), mc_hidePaste);
+    if (mc_hidePaste) return;
+    if (orig_announcePaste) ((void (*)(id, SEL, id))orig_announcePaste)(self, _cmd, arg);
+}
+
 // --- 1) An thong bao dan ---
 static IMP orig_activateAlertItem = NULL;
 static int mc_pasteCount = 0;
@@ -279,8 +286,14 @@ static void MuiCleanInit(void) {
         BOOL attrHook = mc_hookInstanceMethod(objc_getClass("UILabel"),
             sel_registerName("setAttributedText:"),
             (IMP)mc_labelSetAttr, &orig_labelSetAttr);
-        mc_log(@"view hook=%d layoutHook=%d labelHook=%d attrHook=%d", viewHook, layoutHook, labelHook, attrHook);
-        mc_log(@"init 0.1.14-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        BOOL druidHook = mc_hookInstanceMethod(objc_getClass("DRPasteAnnouncer"),
+            sel_registerName("announcePaste:"),
+            (IMP)mc_announcePaste, &orig_announcePaste);
+        BOOL druidRemoteHook = mc_hookInstanceMethod(objc_getClass("DRRemotePasteAnnouncer"),
+            sel_registerName("announcePaste:"),
+            (IMP)mc_announcePaste, &orig_announcePaste);
+        mc_log(@"view hook=%d layoutHook=%d labelHook=%d attrHook=%d druidHook=%d druidRemoteHook=%d", viewHook, layoutHook, labelHook, attrHook, druidHook, druidRemoteHook);
+        mc_log(@"init 0.1.15-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
