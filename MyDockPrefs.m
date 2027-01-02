@@ -1,9 +1,10 @@
-// MyDock preference pane 2.9.20: nhan ro rang, dao vi tri len/xuong,
-// khung cham de hien ban phim xem truoc.
+
+// MyDock preference pane 2.9.21: nut hien ban phim + keo icon dao vi tri.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <CoreFoundation/CoreFoundation.h>
 #include <math.h>
+#import <objc/runtime.h>
 
 typedef NSInteger PSCellType;
 enum { PSGroupCell = 0, PSSliderCell = 5, PSSwitchCell = 6,
@@ -25,12 +26,16 @@ enum { PSGroupCell = 0, PSSliderCell = 5, PSSwitchCell = 6,
 @end
 
 static NSString *md_prefsPath = @"/var/mobile/Library/Preferences/com.mui.mydock.plist";
+// key, name, default order, symbol
 static NSArray *md_buttons(void) {
     return @[
-        @[@"undo", @"Undo", @1], @[@"copy", @"Copy", @2],
-        @[@"selectall", @"Select All", @3], @[@"paste", @"Dán", @4],
-        @[@"translate", @"Dịch", @5], @[@"quote", @"Trích dẫn", @6],
-        @[@"dismiss", @"Ẩn bàn phím", @7],
+        @[@"undo", @"Undo", @1, @"arrow.uturn.backward"],
+        @[@"copy", @"Copy", @2, @"doc.on.doc"],
+        @[@"selectall", @"Select All", @3, @"selection.pin.in.out"],
+        @[@"paste", @"Dán", @4, @"doc.on.clipboard"],
+        @[@"translate", @"Dịch", @5, @"character.bubble"],
+        @[@"quote", @"Trích dẫn", @6, @"quote.opening"],
+        @[@"dismiss", @"Ẩn bàn phím", @7, @"keyboard.chevron.compact.down"],
     ];
 }
 static NSMutableDictionary *md_readPrefs(void) {
@@ -47,26 +52,211 @@ static void md_postReload(void) {
 }
 
 @interface MyDockPrefsController : PSListController
+@property (nonatomic, retain) UITextField *md_field;
+@property (nonatomic, retain) UIView *md_header;
+@property (nonatomic, retain) UIView *md_iconRow;
+@property (nonatomic, retain) NSMutableArray *md_iconOrder; // keys in order
+@property (nonatomic, retain) NSMutableDictionary *md_iconViews; // key -> UIButton
+@property (nonatomic, retain) NSString *md_selectedKey;
+@property (nonatomic, retain) NSString *md_dragKey;
 @end
 
 @implementation MyDockPrefsController
-- (void)viewDidLoad {
-    [super viewDidLoad];
+
+- (NSArray *)sortedButtons:(NSDictionary *)prefs {
+    return [md_buttons() sortedArrayUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
+        NSInteger oa = md_orderOf(prefs, a), ob = md_orderOf(prefs, b);
+        if (oa != ob) return oa < ob ? NSOrderedAscending : NSOrderedDescending;
+        return [a[2] compare:b[2]];
+    }];
+}
+- (void)saveOrder {
+    NSMutableDictionary *prefs = md_readPrefs();
+    for (NSInteger i = 0; i < (NSInteger)self.md_iconOrder.count; i++) {
+        prefs[[@"order_" stringByAppendingString:self.md_iconOrder[i]]] = @(i + 1);
+    }
+    [prefs writeToFile:md_prefsPath atomically:YES];
+    md_postReload();
+}
+- (void)layoutIconsAnimated:(BOOL)animated {
+    if (!self.md_iconRow) return;
+    CGFloat w = self.md_iconRow.bounds.size.width;
+    if (w <= 0) w = self.view.bounds.size.width - 32;
+    CGFloat slot = w / 7.0;
+    void (^apply)(void) = ^{
+        for (NSInteger i = 0; i < (NSInteger)self.md_iconOrder.count; i++) {
+            UIButton *btn = self.md_iconViews[self.md_iconOrder[i]];
+            if (!btn || [self.md_dragKey isEqualToString:self.md_iconOrder[i]]) continue;
+            btn.center = CGPointMake(slot * i + slot / 2, 28);
+        }
+    };
+    if (animated) [UIView animateWithDuration:0.18 animations:apply];
+    else apply();
+}
+- (void)refreshIconStates {
+    NSDictionary *prefs = md_readPrefs();
+    for (NSString *key in self.md_iconViews) {
+        UIButton *btn = self.md_iconViews[key];
+        id en = prefs[[@"enabled_" stringByAppendingString:key]];
+        BOOL enabled = en ? [en boolValue] : YES;
+        btn.alpha = enabled ? 1.0 : 0.3;
+        btn.backgroundColor = [key isEqualToString:self.md_selectedKey]
+            ? [[UIColor systemBlueColor] colorWithAlphaComponent:0.25]
+            : [UIColor secondarySystemBackgroundColor];
+    }
+}
+- (void)buildHeaderIfNeeded {
     @try {
         UITableView *table = nil;
         if ([self respondsToSelector:@selector(tableView)]) table = [self tableView];
         if (!table) table = [self valueForKey:@"tableView"];
-        if (table && !table.tableHeaderView) {
-            UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, 64)];
-            UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(16, 12, table.bounds.size.width - 32, 40)];
-            field.placeholder = @"Chạm vào đây để hiện bàn phím xem trước";
-            field.borderStyle = UITextBorderStyleRoundedRect;
-            field.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-            field.clearButtonMode = UITextFieldViewModeWhileEditing;
-            [header addSubview:field];
-            table.tableHeaderView = header;
+        if (!table) return;
+        if (self.md_header && table.tableHeaderView == self.md_header) {
+            [self layoutIconsAnimated:NO];
+            [self refreshIconStates];
+            return;
         }
+        CGFloat width = table.bounds.size.width > 0 ? table.bounds.size.width : self.view.bounds.size.width;
+        UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 190)];
+        header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
+        UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 10, width - 32, 22)];
+        title.text = @"Thứ tự nút — giữ và kéo icon, hoặc chạm 2 icon để hoán đổi";
+        title.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        title.numberOfLines = 2;
+        title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [header addSubview:title];
+
+        UIView *row = [[UIView alloc] initWithFrame:CGRectMake(16, 38, width - 32, 56)];
+        row.backgroundColor = [UIColor secondarySystemBackgroundColor];
+        row.layer.cornerRadius = 12;
+        row.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [header addSubview:row];
+        self.md_iconRow = row;
+
+        NSDictionary *prefs = md_readPrefs();
+        self.md_iconOrder = [NSMutableArray array];
+        self.md_iconViews = [NSMutableDictionary dictionary];
+        for (NSArray *b in [self sortedButtons:prefs]) {
+            NSString *key = b[0];
+            [self.md_iconOrder addObject:key];
+            UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+            btn.frame = CGRectMake(0, 6, 44, 44);
+            btn.layer.cornerRadius = 10;
+            UIImage *img = [UIImage systemImageNamed:b[3]
+                withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular]];
+            if (img) [btn setImage:img forState:UIControlStateNormal];
+            else [btn setTitle:[b[1] substringToIndex:1] forState:UIControlStateNormal];
+            btn.tintColor = [UIColor labelColor];
+            btn.accessibilityLabel = b[1];
+            objc_setAssociatedObject(btn, "md_key", key, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [btn addTarget:self action:@selector(iconTapped:) forControlEvents:UIControlEventTouchUpInside];
+            UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
+                initWithTarget:self action:@selector(iconDragged:)];
+            lp.minimumPressDuration = 0.25;
+            [btn addGestureRecognizer:lp];
+            [row addSubview:btn];
+            self.md_iconViews[key] = btn;
+        }
+
+        UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(16, 106, width - 32 - 118, 40)];
+        field.placeholder = @"Chạm vào đây để hiện bàn phím xem trước";
+        field.borderStyle = UITextBorderStyleRoundedRect;
+        field.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        [header addSubview:field];
+        self.md_field = field;
+
+        UIButton *showBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+        showBtn.frame = CGRectMake(width - 16 - 110, 106, 110, 40);
+        showBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        [showBtn setTitle:@"Hiện bàn phím" forState:UIControlStateNormal];
+        showBtn.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        showBtn.backgroundColor = [UIColor systemBlueColor];
+        [showBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+        showBtn.layer.cornerRadius = 10;
+        [showBtn addTarget:self action:@selector(showKeyboard) forControlEvents:UIControlEventTouchUpInside];
+        [header addSubview:showBtn];
+
+        UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(16, 152, width - 32, 30)];
+        hint.text = @"Chỉnh thanh trượt bên dưới rồi bấm Hiện bàn phím để xem hàng nút.";
+        hint.font = [UIFont systemFontOfSize:12];
+        hint.textColor = [UIColor secondaryLabelColor];
+        hint.numberOfLines = 2;
+        hint.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [header addSubview:hint];
+
+        self.md_header = header;
+        table.tableHeaderView = header;
+        [self layoutIconsAnimated:NO];
+        [self refreshIconStates];
     } @catch (NSException *e) {}
+}
+- (void)viewDidLoad { [super viewDidLoad]; [self buildHeaderIfNeeded]; }
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self buildHeaderIfNeeded];
+}
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self layoutIconsAnimated:NO];
+}
+- (void)showKeyboard {
+    [self buildHeaderIfNeeded];
+    [self.md_field becomeFirstResponder];
+}
+- (void)iconTapped:(UIButton *)btn {
+    NSString *key = objc_getAssociatedObject(btn, "md_key");
+    if (!key) return;
+    if (!self.md_selectedKey) {
+        self.md_selectedKey = key;
+    } else if ([self.md_selectedKey isEqualToString:key]) {
+        self.md_selectedKey = nil;
+    } else {
+        NSInteger a = [self.md_iconOrder indexOfObject:self.md_selectedKey];
+        NSInteger b = [self.md_iconOrder indexOfObject:key];
+        if (a != NSNotFound && b != NSNotFound) {
+            [self.md_iconOrder exchangeObjectAtIndex:a withObjectAtIndex:b];
+            [self saveOrder];
+        }
+        self.md_selectedKey = nil;
+        [self layoutIconsAnimated:YES];
+    }
+    [self refreshIconStates];
+}
+- (void)iconDragged:(UILongPressGestureRecognizer *)gr {
+    UIButton *btn = (UIButton *)gr.view;
+    NSString *key = objc_getAssociatedObject(btn, "md_key");
+    if (!key || !self.md_iconRow) return;
+    CGFloat w = self.md_iconRow.bounds.size.width;
+    CGFloat slot = w / 7.0;
+    if (gr.state == UIGestureRecognizerStateBegan) {
+        self.md_dragKey = key;
+        self.md_selectedKey = nil;
+        [self.md_iconRow bringSubviewToFront:btn];
+        btn.transform = CGAffineTransformMakeScale(1.25, 1.25);
+        [self refreshIconStates];
+    } else if (gr.state == UIGestureRecognizerStateChanged) {
+        CGPoint p = [gr locationInView:self.md_iconRow];
+        CGFloat x = MAX(slot / 2, MIN(w - slot / 2, p.x));
+        btn.center = CGPointMake(x, 28);
+        NSInteger target = (NSInteger)floor(x / slot);
+        target = MAX(0, MIN(6, target));
+        NSInteger cur = [self.md_iconOrder indexOfObject:key];
+        if (cur != NSNotFound && target != cur) {
+            [self.md_iconOrder removeObjectAtIndex:cur];
+            [self.md_iconOrder insertObject:key atIndex:target];
+            [self layoutIconsAnimated:YES];
+        }
+    } else if (gr.state == UIGestureRecognizerStateEnded ||
+               gr.state == UIGestureRecognizerStateCancelled ||
+               gr.state == UIGestureRecognizerStateFailed) {
+        btn.transform = CGAffineTransformIdentity;
+        self.md_dragKey = nil;
+        [self saveOrder];
+        [self layoutIconsAnimated:YES];
+        [self refreshIconStates];
+    }
 }
 - (PSSpecifier *)baseSpecifierNamed:(NSString *)name key:(NSString *)key cell:(PSCellType)cell def:(id)def {
     PSSpecifier *s = [PSSpecifier preferenceSpecifierNamed:name target:self
@@ -79,9 +269,8 @@ static void md_postReload(void) {
     return s;
 }
 - (PSSpecifier *)labelRow:(NSString *)text {
-    PSSpecifier *s = [PSSpecifier preferenceSpecifierNamed:text target:self
+    return [PSSpecifier preferenceSpecifierNamed:text target:self
         set:nil get:nil detail:nil cell:PSStaticTextCell edit:nil];
-    return s;
 }
 - (PSSpecifier *)sliderNamed:(NSString *)name key:(NSString *)key min:(double)min max:(double)max def:(double)def {
     PSSpecifier *s = [self baseSpecifierNamed:name key:key cell:PSSliderCell def:@(def)];
@@ -92,8 +281,6 @@ static void md_postReload(void) {
 }
 - (NSArray *)specifiers {
     NSMutableArray *specs = [NSMutableArray array];
-    NSDictionary *prefs = md_readPrefs();
-
     PSSpecifier *g1 = [PSSpecifier emptyGroupSpecifier];
     [g1 setProperty:@"Chỉnh hàng nút" forKey:@"label"];
     [specs addObject:g1];
@@ -104,41 +291,15 @@ static void md_postReload(void) {
     [specs addObject:[self labelRow:@"Kích thước icon"]];
     [specs addObject:[self sliderNamed:@"Kích thước icon" key:@"iconScale" min:0.5 max:1.2 def:0.8]];
 
-    NSArray *buttons = md_buttons();
-    NSArray *sorted = [buttons sortedArrayUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
-        NSInteger oa = md_orderOf(prefs, a), ob = md_orderOf(prefs, b);
-        if (oa != ob) return oa < ob ? NSOrderedAscending : NSOrderedDescending;
-        return [a[2] compare:b[2]];
-    }];
     PSSpecifier *g2 = [PSSpecifier emptyGroupSpecifier];
-    [g2 setProperty:@"Thứ tự nút — bấm ▲ ▼ để đảo vị trí" forKey:@"label"];
+    [g2 setProperty:@"Thứ tự nút" forKey:@"label"];
     [specs addObject:g2];
-    NSInteger pos = 1;
-    for (NSArray *b in sorted) {
-        [specs addObject:[self labelRow:[NSString stringWithFormat:@"%ld. %@", (long)pos, b[1]]]];
-        if (pos > 1) {
-            NSString *sel = [NSString stringWithFormat:@"moveUp_%@", b[0]];
-            PSSpecifier *up = [PSSpecifier preferenceSpecifierNamed:@"▲ Lên" target:self
-                set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
-            up.buttonAction = NSSelectorFromString(sel);
-            [up setProperty:sel forKey:@"action"];
-            [specs addObject:up];
-        }
-        if (pos < (NSInteger)sorted.count) {
-            NSString *sel = [NSString stringWithFormat:@"moveDown_%@", b[0]];
-            PSSpecifier *down = [PSSpecifier preferenceSpecifierNamed:@"▼ Xuống" target:self
-                set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
-            down.buttonAction = NSSelectorFromString(sel);
-            [down setProperty:sel forKey:@"action"];
-            [specs addObject:down];
-        }
-        pos++;
-    }
+    [specs addObject:[self labelRow:@"Giữ và kéo icon ở trên để đảo vị trí, hoặc chạm 2 icon để hoán đổi"]];
 
     PSSpecifier *g3 = [PSSpecifier emptyGroupSpecifier];
     [g3 setProperty:@"Bật/tắt nút" forKey:@"label"];
     [specs addObject:g3];
-    for (NSArray *b in buttons) {
+    for (NSArray *b in md_buttons()) {
         [specs addObject:[self baseSpecifierNamed:b[1]
             key:[@"enabled_" stringByAppendingString:b[0]] cell:PSSwitchCell def:@YES]];
     }
@@ -153,44 +314,6 @@ static void md_postReload(void) {
     @try { [self setValue:specs forKey:@"_specifiers"]; } @catch (NSException *e) {}
     return specs;
 }
-- (void)moveButton:(NSString *)key delta:(NSInteger)delta {
-    NSMutableDictionary *prefs = md_readPrefs();
-    NSArray *buttons = md_buttons();
-    NSArray *sorted = [buttons sortedArrayUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
-        NSInteger oa = md_orderOf(prefs, a), ob = md_orderOf(prefs, b);
-        if (oa != ob) return oa < ob ? NSOrderedAscending : NSOrderedDescending;
-        return [a[2] compare:b[2]];
-    }];
-    NSInteger idx = -1;
-    for (NSInteger i = 0; i < (NSInteger)sorted.count; i++) {
-        if ([sorted[i][0] isEqualToString:key]) { idx = i; break; }
-    }
-    NSInteger other = idx + delta;
-    if (idx < 0 || other < 0 || other >= (NSInteger)sorted.count) return;
-    NSMutableArray *reordered = [sorted mutableCopy];
-    [reordered exchangeObjectAtIndex:idx withObjectAtIndex:other];
-    for (NSInteger i = 0; i < (NSInteger)reordered.count; i++) {
-        prefs[[@"order_" stringByAppendingString:reordered[i][0]]] = @(i + 1);
-    }
-    [prefs writeToFile:md_prefsPath atomically:YES];
-    md_postReload();
-    @try { [self setValue:nil forKey:@"_specifiers"]; } @catch (NSException *e) {}
-    if ([self respondsToSelector:@selector(reloadSpecifiers)]) [self reloadSpecifiers];
-}
-- (void)moveUp_undo { [self moveButton:@"undo" delta:-1]; }
-- (void)moveUp_copy { [self moveButton:@"copy" delta:-1]; }
-- (void)moveUp_selectall { [self moveButton:@"selectall" delta:-1]; }
-- (void)moveUp_paste { [self moveButton:@"paste" delta:-1]; }
-- (void)moveUp_translate { [self moveButton:@"translate" delta:-1]; }
-- (void)moveUp_quote { [self moveButton:@"quote" delta:-1]; }
-- (void)moveUp_dismiss { [self moveButton:@"dismiss" delta:-1]; }
-- (void)moveDown_undo { [self moveButton:@"undo" delta:1]; }
-- (void)moveDown_copy { [self moveButton:@"copy" delta:1]; }
-- (void)moveDown_selectall { [self moveButton:@"selectall" delta:1]; }
-- (void)moveDown_paste { [self moveButton:@"paste" delta:1]; }
-- (void)moveDown_translate { [self moveButton:@"translate" delta:1]; }
-- (void)moveDown_quote { [self moveButton:@"quote" delta:1]; }
-- (void)moveDown_dismiss { [self moveButton:@"dismiss" delta:1]; }
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
     NSString *key = [specifier propertyForKey:@"key"];
     NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:md_prefsPath];
@@ -203,11 +326,15 @@ static void md_postReload(void) {
     prefs[key] = value;
     [prefs writeToFile:md_prefsPath atomically:YES];
     md_postReload();
+    if ([key hasPrefix:@"enabled_"]) [self refreshIconStates];
 }
 - (void)resetPrefs {
     [[NSFileManager defaultManager] removeItemAtPath:md_prefsPath error:nil];
     md_postReload();
+    self.md_header = nil;
+    self.md_selectedKey = nil;
     @try { [self setValue:nil forKey:@"_specifiers"]; } @catch (NSException *e) {}
     if ([self respondsToSelector:@selector(reloadSpecifiers)]) [self reloadSpecifiers];
+    [self buildHeaderIfNeeded];
 }
 @end
