@@ -1,5 +1,5 @@
 
-// MyDock preference pane 2.9.22: nut hien ban phim + keo icon dao vi tri.
+// MyDock preference pane 2.9.23: nut hien ban phim + keo icon dao vi tri.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <CoreFoundation/CoreFoundation.h>
@@ -55,6 +55,9 @@ static void md_postReload(void) {
 @property (nonatomic, retain) UITextField *md_field;
 @property (nonatomic, retain) UIView *md_header;
 @property (nonatomic, retain) UIView *md_iconRow;
+@property (nonatomic, retain) UILabel *md_title;
+@property (nonatomic, retain) UILabel *md_hint;
+@property (nonatomic, retain) UIButton *md_showBtn;
 @property (nonatomic, retain) NSMutableArray *md_iconOrder; // keys in order
 @property (nonatomic, retain) NSMutableDictionary *md_iconViews; // key -> UIButton
 @property (nonatomic, retain) NSString *md_selectedKey;
@@ -84,7 +87,7 @@ static void md_postReload(void) {
 - (void)layoutIconsAnimated:(BOOL)animated {
     if (!self.md_iconRow) return;
     CGFloat w = self.md_iconRow.bounds.size.width;
-    if (w <= 0) w = self.view.bounds.size.width - 32;
+    if (w <= 0) w = [self md_headerWidth] - 32;
     CGFloat slot = w / 7.0;
     void (^apply)(void) = ^{
         for (NSInteger i = 0; i < (NSInteger)self.md_iconOrder.count; i++) {
@@ -126,12 +129,35 @@ static void md_postReload(void) {
     if (!table && self.isViewLoaded) table = [self md_findTableIn:self.view];
     return table;
 }
+
+- (CGFloat)md_headerWidth {
+    CGFloat w = self.view.bounds.size.width;
+    UIWindow *win = self.view.window;
+    if (win && win.bounds.size.width > 0) w = MIN(w, win.bounds.size.width);
+    CGFloat sa = self.view.safeAreaInsets.left + self.view.safeAreaInsets.right;
+    if (sa > 0 && w - sa > 0) w = w - sa;
+    return MAX(w, 0);
+}
+- (void)md_layoutHeaderContent {
+    if (!self.md_header) return;
+    CGFloat width = self.md_header.bounds.size.width;
+    if (width <= 0) width = [self md_headerWidth];
+    CGFloat inner = MAX(width - 32, 0);
+    self.md_title.frame = CGRectMake(16, 10, inner, 22);
+    self.md_iconRow.frame = CGRectMake(16, 38, inner, 56);
+    CGFloat btnW = 110;
+    self.md_field.frame = CGRectMake(16, 106, MAX(inner - btnW - 8, 0), 40);
+    self.md_showBtn.frame = CGRectMake(16 + inner - btnW, 106, btnW, 40);
+    self.md_hint.frame = CGRectMake(16, 152, inner, 30);
+    [self layoutIconsAnimated:NO];
+}
 - (void)md_pinHeader {
     if (!self.md_header || !self.isViewLoaded) return;
     if (self.md_header.superview != self.view) [self.view addSubview:self.md_header];
     CGFloat top = self.view.safeAreaInsets.top;
-    CGFloat width = self.view.bounds.size.width;
-    self.md_header.frame = CGRectMake(0, top, width, 190);
+    CGFloat width = [self md_headerWidth];
+    self.md_header.frame = CGRectMake(self.view.safeAreaInsets.left, top, width, 190);
+    [self md_layoutHeaderContent];
     self.md_header.backgroundColor = [UIColor systemGroupedBackgroundColor];
     [self.view bringSubviewToFront:self.md_header];
     UITableView *table = [self md_table];
@@ -159,7 +185,6 @@ static void md_postReload(void) {
         }
         CGFloat width = self.view.bounds.size.width;
         UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 190)];
-        header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
         UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 10, width - 32, 22)];
         title.text = @"Thứ tự nút — giữ và kéo icon, hoặc chạm 2 icon để hoán đổi";
@@ -167,6 +192,7 @@ static void md_postReload(void) {
         title.numberOfLines = 2;
         title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         [header addSubview:title];
+        self.md_title = title;
 
         UIView *row = [[UIView alloc] initWithFrame:CGRectMake(16, 38, width - 32, 56)];
         row.backgroundColor = [UIColor secondarySystemBackgroundColor];
@@ -218,6 +244,7 @@ static void md_postReload(void) {
         showBtn.layer.cornerRadius = 10;
         [showBtn addTarget:self action:@selector(showKeyboard) forControlEvents:UIControlEventTouchUpInside];
         [header addSubview:showBtn];
+        self.md_showBtn = showBtn;
 
         UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(16, 152, width - 32, 30)];
         hint.text = @"Chỉnh thanh trượt bên dưới rồi bấm Hiện bàn phím để xem hàng nút.";
@@ -226,6 +253,7 @@ static void md_postReload(void) {
         hint.numberOfLines = 2;
         hint.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         [header addSubview:hint];
+        self.md_hint = hint;
 
         header.tag = 29122;
         self.md_header = header;
