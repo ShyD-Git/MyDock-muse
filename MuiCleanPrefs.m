@@ -20,13 +20,8 @@ enum { PSGroupCell = 0, PSSwitchCell = 6 };
 @interface MuiCleanPrefsController : PSListController
 @end
 
-static void mc_prefsLog(const char *msg) {
-    FILE *f = fopen("/var/mobile/Documents/MuiCleanPrefs.log", "a");
-    if (f) { fprintf(f, "%s\n", msg); fclose(f); }
-}
 
-__attribute__((constructor))
-static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.4"); }
+__attribute__((constructor)) }
 
 @implementation MuiCleanPrefsController
 - (PSSpecifier *)switchSpecifierNamed:(NSString *)name key:(NSString *)key {
@@ -48,11 +43,9 @@ static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.4"); 
     [group setProperty:@"MuiClean" forKey:@"label"];
     NSArray *specs = @[group,
         [self switchSpecifierNamed:@"Ẩn thông báo dán" key:@"hidePasteAlert"],
-        [self switchSpecifierNamed:@"Ẩn nút quay lại app trước" key:@"hideBreadcrumb"]];
-    @try { [self setValue:specs forKey:@"_specifiers"]; } @catch (id e) { mc_prefsLog("set _specifiers failed"); }
+        [self switchSpecifierNamed:@"Ẩn nút quay lại app trước" key:@"hideBreadcrumb"]]; }
     char buf[64];
     snprintf(buf, sizeof(buf), "specifiers called count=%lu", (unsigned long)specs.count);
-    mc_prefsLog(buf);
     return specs;
 }
 - (id)readPreferenceValue:(PSSpecifier *)specifier {
@@ -61,7 +54,6 @@ static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.4"); 
     id value = prefs[key];
     char buf[160];
     snprintf(buf, sizeof(buf), "get %s=%s", key.UTF8String, value ? ([value boolValue] ? "1" : "0") : "default1");
-    mc_prefsLog(buf);
     return value ?: @YES;
 }
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
@@ -81,7 +73,6 @@ static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.4"); 
     }
     char buf[160];
     snprintf(buf, sizeof(buf), "set %s=%d write=%d", key.UTF8String, [value boolValue], ok);
-    mc_prefsLog(buf);
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
         CFSTR("com.mui.muiclean/reload"), NULL, NULL, YES);
     if ([key isEqualToString:@"hidePasteAlert"]) {
