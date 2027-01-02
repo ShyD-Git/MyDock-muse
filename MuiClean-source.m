@@ -136,6 +136,12 @@ static void mc_checkBannerView(UIView *v) {
             || [cls rangeOfString:@"HUD" options:NSCaseInsensitiveSearch].location != NSNotFound
             || [cls rangeOfString:@"Toast" options:NSCaseInsensitiveSearch].location != NSNotFound;
         if (!interesting) return;
+        if ([cls hasPrefix:@"BNBanner"] && mc_hidePaste) {
+            [v setHidden:YES];
+            [v setAlpha:0];
+            mc_log(@"BNBanner hidden class=%@", cls);
+            return;
+        }
         NSMutableArray *labels = [NSMutableArray array];
         mc_collectLabels(v, 0, labels);
         NSString *joined = [labels componentsJoinedByString:@" | "];
@@ -221,9 +227,7 @@ static void mc_announcePaste(id self, SEL _cmd, id arg) {
         notify_get_state(token, &state);
         notify_cancel(token);
     }
-    BOOL hide = mc_hidePaste;
-    mc_log(@"announcePaste class=%@ state=%llu hide=%d", NSStringFromClass([self class]), state, hide);
-    if (hide) return;
+    mc_log(@"announcePaste class=%@ state=%llu (SB hides view)", NSStringFromClass([self class]), state);
     if (orig_announcePaste) ((void (*)(id, SEL, id))orig_announcePaste)(self, _cmd, arg);
 }
 
@@ -325,7 +329,7 @@ static void MuiCleanInit(void) {
             sel_registerName("announcePaste:"),
             (IMP)mc_announcePaste, &orig_announcePaste);
         mc_log(@"view hook=%d layoutHook=%d labelHook=%d attrHook=%d druidHook=%d druidRemoteHook=%d", viewHook, layoutHook, labelHook, attrHook, druidHook, druidRemoteHook);
-        mc_log(@"init 0.1.18-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.19-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
