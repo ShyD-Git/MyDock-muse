@@ -143,6 +143,31 @@ static void mc_layoutSubviews(id self, SEL _cmd) {
     mc_checkBannerView(self);
 }
 
+static IMP orig_labelSetText = NULL;
+static void mc_labelSetText(id self, SEL _cmd, id text) {
+    if (orig_labelSetText) ((void (*)(id, SEL, id))orig_labelSetText)(self, _cmd, text);
+    @try {
+        if (![text isKindOfClass:[NSString class]]) return;
+        if ([text rangeOfString:@"được dán"].location == NSNotFound
+            && [text rangeOfString:@"pasted from" options:NSCaseInsensitiveSearch].location == NSNotFound) return;
+        mc_log(@"paste label text=%@ hidePaste=%d", text, mc_hidePaste);
+        if (!mc_hidePaste) return;
+        UIView *v = self;
+        for (int i = 0; i < 8 && [v superview]; i++) {
+            v = [v superview];
+            NSString *cls = NSStringFromClass([v class]);
+            if ([cls rangeOfString:@"Platter" options:NSCaseInsensitiveSearch].location != NSNotFound
+                || [cls rangeOfString:@"Banner" options:NSCaseInsensitiveSearch].location != NSNotFound
+                || [cls rangeOfString:@"ShortLook" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                [v setHidden:YES]; [v setAlpha:0];
+                mc_log(@"paste banner hidden ancestor=%@", cls);
+                break;
+            }
+        }
+        [(UIView *)self setHidden:YES];
+    } @catch (__unused NSException *e) {}
+}
+
 // --- 1) An thong bao dan ---
 static IMP orig_activateAlertItem = NULL;
 static int mc_pasteCount = 0;
@@ -222,8 +247,11 @@ static void MuiCleanInit(void) {
         BOOL layoutHook = mc_hookInstanceMethod(objc_getClass("UIView"),
             sel_registerName("layoutSubviews"),
             (IMP)mc_layoutSubviews, &orig_layoutSubviews);
-        mc_log(@"view hook=%d layoutHook=%d", viewHook, layoutHook);
-        mc_log(@"init 0.1.11-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        BOOL labelHook = mc_hookInstanceMethod(objc_getClass("UILabel"),
+            sel_registerName("setText:"),
+            (IMP)mc_labelSetText, &orig_labelSetText);
+        mc_log(@"view hook=%d layoutHook=%d labelHook=%d", viewHook, layoutHook, labelHook);
+        mc_log(@"init 0.1.12-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
