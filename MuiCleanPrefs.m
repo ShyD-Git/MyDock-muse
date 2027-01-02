@@ -69,6 +69,8 @@ static void MuiCleanPrefsInit(void) { mc_prefsLog("prefs bundle loaded 0.1.4"); 
     NSMutableDictionary *prefs = [NSMutableDictionary dictionaryWithContentsOfFile:path] ?: [NSMutableDictionary dictionary];
     prefs[key] = value;
     BOOL ok = [prefs writeToFile:path atomically:YES];
+    CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)value, CFSTR("com.mui.muiclean"));
+    CFPreferencesAppSynchronize(CFSTR("com.mui.muiclean"));
     char buf[160];
     snprintf(buf, sizeof(buf), "set %s=%d write=%d", key.UTF8String, [value boolValue], ok);
     mc_prefsLog(buf);

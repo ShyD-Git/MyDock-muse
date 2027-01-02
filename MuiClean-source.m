@@ -38,9 +38,14 @@ static BOOL mc_hidePaste = YES;
 static BOOL mc_hideCrumb = YES;
 
 static void mc_loadPrefs(void) {
-    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.mui.muiclean.plist"];
-    NSNumber *paste = prefs[@"hidePasteAlert"];
-    NSNumber *crumb = prefs[@"hideBreadcrumb"];
+    CFPreferencesAppSynchronize(CFSTR("com.mui.muiclean"));
+    id paste = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("hidePasteAlert"), CFSTR("com.mui.muiclean")));
+    id crumb = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("hideBreadcrumb"), CFSTR("com.mui.muiclean")));
+    if (!paste || !crumb) {
+        NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.mui.muiclean.plist"];
+        if (!paste) paste = prefs[@"hidePasteAlert"];
+        if (!crumb) crumb = prefs[@"hideBreadcrumb"];
+    }
     mc_hidePaste = paste ? [paste boolValue] : YES;
     mc_hideCrumb = crumb ? [crumb boolValue] : YES;
 }
@@ -196,6 +201,7 @@ static void mc_labelSetAttr(id self, SEL _cmd, id attr) {
 
 static IMP orig_announcePaste = NULL;
 static void mc_announcePaste(id self, SEL _cmd, id arg) {
+    mc_loadPrefs();
     mc_log(@"announcePaste class=%@ hidePaste=%d", NSStringFromClass([self class]), mc_hidePaste);
     if (mc_hidePaste) return;
     if (orig_announcePaste) ((void (*)(id, SEL, id))orig_announcePaste)(self, _cmd, arg);
@@ -293,7 +299,7 @@ static void MuiCleanInit(void) {
             sel_registerName("announcePaste:"),
             (IMP)mc_announcePaste, &orig_announcePaste);
         mc_log(@"view hook=%d layoutHook=%d labelHook=%d attrHook=%d druidHook=%d druidRemoteHook=%d", viewHook, layoutHook, labelHook, attrHook, druidHook, druidRemoteHook);
-        mc_log(@"init 0.1.15-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
+        mc_log(@"init 0.1.16-log process=%@ SBAlertItem=%@ pasteHook=%d crumbClass=%@ crumbHook=%d",
                [[NSProcessInfo processInfo] processName],
                alertItemCls ? NSStringFromClass(alertItemCls) : @"nil", pasteHook,
                crumbCls ? NSStringFromClass(crumbCls) : @"nil", crumbHook);
