@@ -25,7 +25,7 @@ xcrun --sdk iphoneos clang \
   -fobjc-arc -O2 -Wall \
   -bundle \
   -F . \
-  -framework Foundation -framework CoreFoundation -framework Preferences \
+  -framework Foundation -framework CoreFoundation -framework UIKit -framework Preferences \
   MyDockPrefs.m -o MyDockPrefs
 echo "=== Verify ==="
 ls -la MyDock.dylib MyDockPrefs
